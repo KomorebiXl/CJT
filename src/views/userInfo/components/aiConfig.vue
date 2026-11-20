@@ -14,7 +14,6 @@ import { useScConfirm } from '@/hooks/useScConfirmDialog.ts'
 
 type AiConfigFormData = {
   apiKey: string
-  baseUrl: string
   remark: string
 }
 
@@ -22,7 +21,6 @@ const { scConfirm } = useScConfirm()
 
 const formData = reactive<AiConfigFormData>({
   apiKey: '',
-  baseUrl: '',
   remark: ''
 })
 
@@ -48,7 +46,6 @@ const loadCurrent = async () => {
   })
   if (err) return
   current.value = res!.data
-  formData.baseUrl = res!.data.baseUrl ?? ''
   formData.remark = res!.data.remark ?? ''
 }
 
@@ -62,7 +59,6 @@ const handleSave = async () => {
   const [err] = await safeRequest(
     saveAiUserConfigCurrentAPI({
       apiKey: formData.apiKey.trim(),
-      baseUrl: formData.baseUrl.trim() || undefined,
       remark: formData.remark.trim() || undefined
     }),
     { showError: false }
@@ -84,8 +80,7 @@ const handleTest = async () => {
   testing.value = true
   const [err, res] = await safeRequest(
     testAiUserConfigCurrentAPI({
-      apiKey: formData.apiKey.trim(),
-      baseUrl: formData.baseUrl.trim() || undefined
+      apiKey: formData.apiKey.trim()
     }),
     { showError: false }
   )
@@ -98,34 +93,50 @@ const handleTest = async () => {
 const handleClear = async () => {
   try {
     await scConfirm({
-      message: '清除后将回退使用全局密钥（未配置全局密钥时 AI 生成不可用），确认清除？'
+      message:
+        '清除后将回退使用全局密钥（未配置全局密钥时 AI 生成不可用），确认清除？'
     })
   } catch {
     return
   }
-  const [err] = await safeRequest(clearAiUserConfigCurrentAPI(), { showError: false })
+  const [err] = await safeRequest(clearAiUserConfigCurrentAPI(), {
+    showError: false
+  })
   if (err) return
   ScMessage.success('已清除')
-  current.value = null
-  formData.baseUrl = ''
-  formData.remark = ''
+  await loadCurrent()
 }
 </script>
 
 <template>
   <div class="tab-ai">
     <el-alert
-      v-if="current?.configured"
+      v-if="current?.configured && current.endpointMatches !== false"
       type="success"
       :closable="false"
       show-icon
       class="state-alert"
     >
       <template #title>
-        已配置个人密钥：{{ current.apiKeyMasked }}（更新于 {{ current.updateTime }}），生成时优先使用
+        已配置个人密钥：{{ current.apiKeyMasked }}（更新于
+        {{ current.updateTime }}），生成时优先使用
       </template>
     </el-alert>
-    <el-alert v-else type="info" :closable="false" show-icon class="state-alert">
+    <el-alert
+      v-else-if="current?.configured"
+      type="warning"
+      :closable="false"
+      show-icon
+      class="state-alert"
+      title="个人密钥的接口地址与系统设置不一致，生成时将使用全局密钥。请重新配置。"
+    />
+    <el-alert
+      v-else
+      type="info"
+      :closable="false"
+      show-icon
+      class="state-alert"
+    >
       <template #title>
         未配置个人密钥，当前使用系统全局密钥；配置后 AI 生成将消耗你自己的额度
       </template>
@@ -148,13 +159,22 @@ const handleClear = async () => {
             @click-suffix-icon="showKey = !showKey"
           />
         </el-form-item>
-        <el-form-item label="接口地址（可选）" prop="baseUrl" class="field full narrow">
+        <el-form-item
+          label="系统接口地址"
+          prop="baseUrl"
+          class="field full narrow"
+        >
           <el-input
-            v-model="formData.baseUrl"
-            placeholder="留空使用系统配置；私有化部署时填写完整地址，如 https://xxx/v1"
+            :model-value="current?.systemBaseUrl"
+            readonly
+            placeholder="使用系统配置的地址"
           />
         </el-form-item>
-        <el-form-item label="备注（可选）" prop="remark" class="field full narrow">
+        <el-form-item
+          label="备注（可选）"
+          prop="remark"
+          class="field full narrow"
+        >
           <el-input
             v-model="formData.remark"
             type="textarea"
@@ -164,14 +184,28 @@ const handleClear = async () => {
         </el-form-item>
       </div>
     </el-form>
-    <div v-if="testResult" class="test-result" :class="testResult.ok ? 'is-ok' : 'is-bad'">
+    <div
+      v-if="testResult"
+      class="test-result"
+      :class="testResult.ok ? 'is-ok' : 'is-bad'"
+    >
       {{ testResult.ok ? '√ ' : '× ' }}{{ testResult.message }}
     </div>
     <div class="foot">
-      <button type="button" class="btn btn-primary" :disabled="saving" @click="handleSave">
+      <button
+        type="button"
+        class="btn btn-primary"
+        :disabled="saving"
+        @click="handleSave"
+      >
         {{ saving ? '保存中…' : '保存密钥' }}
       </button>
-      <button type="button" class="btn btn-ghost" :disabled="testing" @click="handleTest">
+      <button
+        type="button"
+        class="btn btn-ghost"
+        :disabled="testing"
+        @click="handleTest"
+      >
         {{ testing ? '测试中…' : '测试连接' }}
       </button>
       <button

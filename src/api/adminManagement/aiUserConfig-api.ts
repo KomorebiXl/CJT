@@ -18,7 +18,11 @@ export const getAiUserConfigCurrentAPI = () =>
 
 /** 保存/更新当前登录人密钥 */
 export const saveAiUserConfigCurrentAPI = (data: AiUserConfigSaveParams) =>
-  request.post<BaseResponse>({ url: `${aiUserConfigBaseUrl}/current`, data })
+  request.post<BaseResponse>({
+    url: `${aiUserConfigBaseUrl}/current`,
+    data,
+    sensitiveBody: true
+  })
 
 /** 清除当前登录人密钥（回退使用全局密钥） */
 export const clearAiUserConfigCurrentAPI = () =>
@@ -28,13 +32,16 @@ export const clearAiUserConfigCurrentAPI = () =>
 export const testAiUserConfigCurrentAPI = (data: AiUserConfigSaveParams) =>
   request.post<DataResponse<AiUserConfigTestResult>>({
     url: `${aiUserConfigBaseUrl}/current/test`,
+    timeout: 70_000,
+    sensitiveBody: true,
     data
   })
 
 /** 管理页：全量用户密钥状态（无搜索条件、不分页） */
-export const getAiUserConfigListAPI = createListAPI<never, AiUserConfigStatusData>(
-  `${aiUserConfigBaseUrl}/list`
-)
+export const getAiUserConfigListAPI = createListAPI<
+  never,
+  AiUserConfigStatusData
+>(`${aiUserConfigBaseUrl}/list`)
 
 /** 管理页：全局兜底密钥配置状态 */
 export const getAiUserConfigGlobalStatusAPI = () =>
@@ -44,4 +51,7 @@ export const getAiUserConfigGlobalStatusAPI = () =>
 
 /** 管理页：重置指定用户密钥 */
 export const resetAiUserConfigAPI = (userId: string) =>
-  request.post<BaseResponse>({ url: `${aiUserConfigBaseUrl}/reset`, data: { userId } })
+  request.post<BaseResponse>({
+    url: `${aiUserConfigBaseUrl}/reset`,
+    data: { userId }
+  })

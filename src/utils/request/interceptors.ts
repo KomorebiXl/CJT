@@ -75,6 +75,10 @@ export const globalResponseInterceptor = async (
 export const globalResponseInterceptorCatch = (error: any) => {
   const status = error?.response?.status
   const msg = HTTP_ERROR_CODE[status] ?? `未知错误(${status ?? '网络错误'})`
-  console.error('错误的响应', msg, error)
+  if (error?.config?.sensitiveBody) {
+    console.error('错误的响应', msg)
+  } else {
+    console.error('错误的响应', msg, error)
+  }
   return Promise.reject(error)
 }

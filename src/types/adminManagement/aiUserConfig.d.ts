@@ -4,7 +4,10 @@ export type AiUserConfigCurrentData = {
   configured: boolean
   /** 密钥掩码（如 sk-****ab12） */
   apiKeyMasked?: string
-  /** 可选私有化端点（空=用全局） */
+  /** 已保存的个人凭据是否绑定当前系统端点 */
+  endpointMatches?: boolean
+  systemBaseUrl: string
+  /** 须与系统 DeepSeek 端点一致，留空时绑定当前端点 */
   baseUrl?: string
   /** 备注 */
   remark?: string

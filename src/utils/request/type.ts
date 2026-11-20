@@ -1,8 +1,14 @@
-import type { AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
+import type {
+  AxiosRequestConfig,
+  AxiosResponse,
+  InternalAxiosRequestConfig
+} from 'axios'
 
 /** 拦截器钩子 */
 export interface SCRequestInterceptors<T = AxiosResponse> {
-  requestInterceptor?: (config: InternalAxiosRequestConfig) => InternalAxiosRequestConfig
+  requestInterceptor?: (
+    config: InternalAxiosRequestConfig
+  ) => InternalAxiosRequestConfig
   requestInterceptorCatch?: (err: any) => any
   responseInterceptor?: (res: T) => T
   responseInterceptorCatch?: (error: any) => any
@@ -13,6 +19,8 @@ export interface SCRequestConfig<T = AxiosResponse> extends AxiosRequestConfig {
   interceptors?: SCRequestInterceptors<T>
   /** 是否自动注入 subjectId（项目流程作用域内请求默认注入，个别接口可设 false 跳过） */
   needSubjectId?: boolean
+  /** 请求含密钥时，仅记录错误摘要。 */
+  sensitiveBody?: boolean
 }
 
 /* 错误码响应中间层类型 */

@@ -24,7 +24,12 @@ const tableColumns = reactive<TableColumns>([
     slot: 'apiKeyMasked',
     minWidth: 160
   },
-  { label: '接口地址', prop: 'baseUrl', minWidth: 200, showOverflowTooltip: true },
+  {
+    label: '接口地址',
+    prop: 'baseUrl',
+    minWidth: 200,
+    showOverflowTooltip: true
+  },
   { label: '更新时间', prop: 'updateTime', width: 160 }
 ])
 
@@ -85,19 +90,19 @@ const handleReset = async (row: AiUserConfigStatusData) => {
     >
       <template #title>
         <template v-if="globalConfigured === false">
-          全局密钥未配置：未配置个人密钥的用户将无法使用 AI 生成（配置方式见部署文档）
+          全局密钥未配置：未配置个人密钥的用户将无法使用 AI 生成，请在「AI
+          模型配置」中设置
         </template>
         <template v-else>
           全局密钥已配置：未配置个人密钥的用户回退使用全局密钥
         </template>
       </template>
     </el-alert>
-    <ScResourcePage
-      ref="scResourcePageRef"
-      :page-config="pageConfig"
-    >
+    <ScResourcePage ref="scResourcePageRef" :page-config="pageConfig">
       <template #column-apiKeyMasked="{ row }">
-        <el-tag v-if="row.configured" type="success">{{ row.apiKeyMasked }}</el-tag>
+        <el-tag v-if="row.configured" type="success">{{
+          row.apiKeyMasked
+        }}</el-tag>
         <el-tag v-else type="info">未配置</el-tag>
       </template>
     </ScResourcePage>
