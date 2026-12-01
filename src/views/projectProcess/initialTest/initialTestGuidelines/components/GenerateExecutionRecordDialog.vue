@@ -107,7 +107,7 @@ const handleConfirm = async () => {
   }
 
   await downloadFile(res, `${detail.code}-${detail.name}-执行记录表-首轮`)
-  ScMessage.success('生成执行记录表成功！')
+  ScMessage.success('文件已生成；如有未补全项，请查看 ZIP 中的生成说明.txt。')
   stage.value = 'done'
   delayedClose(800)
 }
@@ -155,8 +155,9 @@ const progressStatus = computed(() =>
           生成执行记录表将清空原有的记录表数据，是否继续？
         </p>
         <p class="confirm-desc confirm-desc--extra">
-          启用合并的项目将由
-          AI 根据用例名称与预期结果自动填写「前提条件」和「测试步骤」，耗时较长，请耐心等待。
+          功能性至维护性（1～7）的有效测试项将由 AI 补全「前提条件」和「测试步骤」。
+          合并项目依据用例名称与说明/预期结果；分列项目还会使用当前项目启用的需求来源。
+          无有效依据的测试项将跳过，未完成项会列入 ZIP 中的生成说明.txt。耗时较长，请耐心等待。
         </p>
       </div>
     </div>
@@ -177,7 +178,7 @@ const progressStatus = computed(() =>
         :duration="8"
       />
       <p class="progress-tip">
-        {{ stage === 'done' ? '文件已开始下载' : '请勿关闭页面' }}
+        {{ stage === 'done' ? '文件已开始下载，请留意 ZIP 中的生成说明' : '请勿关闭页面' }}
       </p>
     </div>
 
