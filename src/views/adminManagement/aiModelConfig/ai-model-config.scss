@@ -1,0 +1,35 @@
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+.meta-label {
+  color: var(--page-muted);
+  font-size: 12px;
+}
+.settings-panel,
+.summary-panel {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.panel-heading {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--card-border);
+}
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+@media (max-width: 540px) {
+  .panel-heading {
+    padding: 0 18px;
+  }
+}
