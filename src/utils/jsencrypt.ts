@@ -65,7 +65,7 @@ export const generateRandomKey = (len: number): string => {
       .join('')
     return key
   } else {
-    return 'API no supported'
+    throw new Error('当前浏览器不支持 crypto.getRandomValues，无法生成安全密钥')
   }
 }
 
