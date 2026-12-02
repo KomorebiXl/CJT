@@ -104,7 +104,7 @@ const router = useRouter()
 const { scConfirm } = useScConfirm()
 
 /** 按钮权限管理页的路由，由菜单数据配置（挂在系统管理目录下，路由地址 buttonPerm） */
-const BUTTON_PERM_ROUTE_PATH = '/system/buttonPerm'
+const BUTTON_PERM_ROUTE_PATH = '/systemManagement/buttonPerm'
 
 // menuId → 直接子按钮列表：徽标渲染与删除预检共用，避免模板内重复全表过滤
 const buttonChildrenMap = computed(() => {
