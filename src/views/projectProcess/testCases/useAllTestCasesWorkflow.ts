@@ -7,7 +7,7 @@ import { useScConfirm } from '@/hooks/useScConfirmDialog'
 import { getProcessProjectDetail } from '@/utils/processProject'
 import { sessionStorage } from '@/utils/storage'
 import { PROCESS_PROJECT_ID_KEY } from '@/constant/globalVariables'
-import { hasBusinessErrorHandler } from '@/utils/request/handler/errorHandler'
+import { isHandledError } from '@/utils/request/handler/errorHandler'
 import type { CaseType } from './useTestCaseGeneration'
 
 /** 项目级任务由后端统一执行，沿用全局轮询、停止与刷新恢复。 */
@@ -138,10 +138,7 @@ export const useAllTestCasesWorkflow = () => {
           msg?: string
           message?: string
         }
-        if (
-          failure.code === undefined ||
-          !hasBusinessErrorHandler(failure.code)
-        ) {
+        if (!isHandledError(error)) {
           ElMessage.error(
             failure.msg || failure.message || '任务提交失败，请稍后重试'
           )

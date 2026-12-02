@@ -15,7 +15,7 @@ import { getProcessProjectDetail } from '@/utils/processProject'
 import { sessionStorage } from '@/utils/storage'
 import { PROCESS_PROJECT_ID_KEY } from '@/constant/globalVariables'
 import type { TestCaseAiGenerateParams } from '@/types/projectProcess/testCases'
-import { hasBusinessErrorHandler } from '@/utils/request/handler/errorHandler'
+import { isHandledError } from '@/utils/request/handler/errorHandler'
 
 export type CaseType = 'detail' | 'simple'
 export type GenerateMode = 'increment' | 'overwrite'
@@ -205,10 +205,7 @@ export const useTestCaseGeneration = (options: GenerationOptions) => {
           msg?: string
           message?: string
         }
-        if (
-          failure?.code === undefined ||
-          !hasBusinessErrorHandler(failure.code)
-        ) {
+        if (!isHandledError(error)) {
           ElMessage.error(
             failure?.msg || failure?.message || '生成任务提交失败'
           )

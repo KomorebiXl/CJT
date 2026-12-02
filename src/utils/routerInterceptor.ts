@@ -3,7 +3,7 @@ import { getToken } from './auth'
 import { useUserStore } from '@/store/modules/user-store.ts'
 import { ElMessage } from 'element-plus'
 import {
-  hasBusinessErrorHandler,
+  isHandledError,
   isRelogin,
   setConfirmReloginAction
 } from './request/handler/errorHandler'
@@ -77,10 +77,8 @@ export const beforeEach = (router: Router) => {
           next({ ...to, replace: true })
         } catch (error) {
           await useUserStore().handleLogout()
-          // 拦截器对业务错误 reject 的是 { code, msg } 裸对象：BUSINESS_CODE 已登记
-          // 的业务码已在拦截器统一弹过提示，守卫只兜底其余错误，避免同一错误弹两次
-          const bizCode = (error as { code?: number })?.code
-          if (!bizCode || !hasBusinessErrorHandler(bizCode)) {
+          // 根据请求层的 handled 标记跳过已提示的错误，仅兜底未处理的错误
+          if (!isHandledError(error)) {
             ElMessage({
               message:
                 (error as { msg?: string })?.msg ??
