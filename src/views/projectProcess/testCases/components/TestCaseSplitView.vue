@@ -3,6 +3,7 @@
     左树见 LeftTreePanel，右栏详情见 CaseDetailPanel，功能点评审见 FunctionPointPanel-->
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
+import { isHandledError } from '@/utils/request/handler/errorHandler'
 import { Back } from '@element-plus/icons-vue'
 import type {
   TestCaseAiDocSetRecord,
@@ -186,7 +187,9 @@ const handleExtractAll = async (mode: GenerateMode = 'increment') => {
       'extract'
     )
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '提取任务提交失败')
+    if (!isHandledError(error)) {
+      ElMessage.error(error instanceof Error ? error.message : '提取任务提交失败')
+    }
   } finally {
     extractPending.value = false
   }
@@ -212,7 +215,9 @@ const handleGenerateDocSet = async () => {
       'docset'
     )
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '生成任务提交失败')
+    if (!isHandledError(error)) {
+      ElMessage.error(error instanceof Error ? error.message : '生成任务提交失败')
+    }
   }
 }
 
@@ -265,8 +270,10 @@ const handleDownloadWord = async (caseType: CaseType) => {
       response,
       `测试用例-${caseType === 'simple' ? '常规版-' : ''}${detail.code}-${downloadScopeName}.docx`
     )
-  } catch {
-    ElMessage.error('用例文档下载失败，请稍后重试')
+  } catch (error) {
+    if (!isHandledError(error)) {
+      ElMessage.error('用例文档下载失败，请稍后重试')
+    }
   } finally {
     downloading.value = false
   }

@@ -2,6 +2,7 @@
 import { generateSubjectReportAPI } from '@/api/projectProcess/reportManagement-api.ts'
 import { getProcessProjectDetail } from '@/utils/processProject'
 import { ScMessage } from '@/utils/ElUtils'
+import { isHandledError } from '@/utils/request/handler/errorHandler'
 import { WarningFilled, CircleCheckFilled } from '@element-plus/icons-vue'
 
 defineOptions({ name: 'GenerateReportDialog' })
@@ -133,9 +134,11 @@ const reportFileDownload = async (
         visible.value = false
       }, 2500)
     }, 500)
-  } catch {
+  } catch (error) {
     stopProgress()
-    ScMessage.error('生成报告失败，请重试')
+    if (!isHandledError(error)) {
+      ScMessage.error('生成报告失败，请重试')
+    }
     stage.value = 'initial'
   }
 }

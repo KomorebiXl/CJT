@@ -1,6 +1,7 @@
   <!--测试用例-功能性-->
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
+import { isHandledError } from '@/utils/request/handler/errorHandler'
 import type {
   TestCaseFnSystemData,
   TestCaseFnSystemSearchParams
@@ -116,7 +117,9 @@ const handleExtractFunctionPoints = async (
       'extract'
     )
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '提取任务提交失败')
+    if (!isHandledError(error)) {
+      ElMessage.error(error instanceof Error ? error.message : '提取任务提交失败')
+    }
   } finally {
     extractPending.value = false
   }
@@ -143,8 +146,10 @@ const handleDownloadTestCases = async (
       response,
       `测试用例-${caseType === 'simple' ? '常规版-' : ''}${detail.code}.docx`
     )
-  } catch {
-    ElMessage.error('用例文档下载失败，请稍后重试')
+  } catch (error) {
+    if (!isHandledError(error)) {
+      ElMessage.error('用例文档下载失败，请稍后重试')
+    }
   } finally {
     downloading.value = false
   }

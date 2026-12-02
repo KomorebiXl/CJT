@@ -1,4 +1,5 @@
 import { ElMessage } from 'element-plus'
+import { isHandledError } from '@/utils/request/handler/errorHandler'
 import {
   downloadAiTestCaseAPI,
   extractFunctionPointsAPI,
@@ -422,8 +423,10 @@ export const useAiTaskStore = defineStore(
       try {
         const response = await downloadAiTestCaseAPI(downloadParams)
         await downloadFile(response, fileName)
-      } catch {
-        ElMessage.error('用例文档下载失败，请稍后重试')
+      } catch (error) {
+        if (!isHandledError(error)) {
+          ElMessage.error('用例文档下载失败，请稍后重试')
+        }
       } finally {
         downloading.value = false
       }
@@ -453,7 +456,9 @@ export const useAiTaskStore = defineStore(
         if (data.status === 'running') startPolling()
         else markFinished()
       } catch (error) {
-        ElMessage.error(error instanceof Error ? error.message : '停止请求失败')
+        if (!isHandledError(error)) {
+          ElMessage.error(error instanceof Error ? error.message : '停止请求失败')
+        }
         if (request === lifecycle) startPolling()
       } finally {
         stopping.value = false

@@ -19,6 +19,7 @@ import { defineFormItems } from '@/utils/form.ts'
 import { useDialogForm } from '@/hooks/useDialogForm.ts'
 import { useDeleteAction } from '@/hooks/useDeleteAction.ts'
 import { ElMessage } from 'element-plus'
+import { isHandledError } from '@/utils/request/handler/errorHandler'
 import { CloseBold } from '@element-plus/icons-vue'
 
 const dictTypeOptions = reactive<Array<DictOption>>([])
@@ -240,9 +241,11 @@ const loadDictContext = async () => {
       dictType: currentDictType.value
     }
     isReady.value = true
-  } catch {
+  } catch (error) {
     loadFailed.value = true
-    ElMessage.error('字典类型加载失败，请稍后重试')
+    if (!isHandledError(error)) {
+      ElMessage.error('字典类型加载失败，请稍后重试')
+    }
   }
 }
 

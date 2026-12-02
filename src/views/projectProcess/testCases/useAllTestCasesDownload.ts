@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { isHandledError } from '@/utils/request/handler/errorHandler'
 import { downloadAiTestCaseAPI } from '@/api/projectProcess/testCases-api'
 import { PROCESS_PROJECT_ID_KEY } from '@/constant/globalVariables'
 import { sessionStorage } from '@/utils/storage'
@@ -65,7 +66,9 @@ export const useAllTestCasesDownload = () => {
       }
       if (currentProjectId() === subjectId) {
         downloadError.value = message
-        ElMessage.error(message)
+        if (!isHandledError(error)) {
+          ElMessage.error(message)
+        }
       }
     } finally {
       downloadingAll.value = false
