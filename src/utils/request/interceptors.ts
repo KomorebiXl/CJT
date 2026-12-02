@@ -1,6 +1,7 @@
 import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { HTTP_ERROR_CODE } from '@/constant/errorCode.ts'
 import { handleBusinessError } from './handler/errorHandler'
+import type { BusinessError, SCRequestConfig } from './type'
 import { getToken } from '../auth'
 import { PROCESS_PROJECT_ID_KEY } from '@/constant/globalVariables'
 import { sessionStorage } from '@/utils/storage'
@@ -54,21 +55,22 @@ export const globalRequestInterceptorCatch = (error: unknown) => {
 export const globalResponseInterceptor = async (
   res: AxiosResponse<BaseResponse | Blob>
 ): Promise<any> => {
+  const { silentError } = res.config as SCRequestConfig
   if (res.data instanceof Blob) {
     // 尝试解析是否为 JSON 错误
     try {
       const text = await res.data.text()
-      const json = JSON.parse(text) as BaseResponse
-      handleBusinessError(json.code, json.msg)
-      return Promise.reject(json)
+      const { code, msg } = JSON.parse(text) as BaseResponse
+      const handled = handleBusinessError(code, msg, silentError)
+      return Promise.reject({ code, msg, handled } satisfies BusinessError)
     } catch {
       return res
     }
   }
   const { code, msg } = res.data as BaseResponse
   if (code == 200) return res.data
-  handleBusinessError(code, msg)
-  return Promise.reject({ code, msg })
+  const handled = handleBusinessError(code, msg, silentError)
+  return Promise.reject({ code, msg, handled } satisfies BusinessError)
 }
 
 /** 全局响应错误拦截：统一 HTTP 错误提示 */

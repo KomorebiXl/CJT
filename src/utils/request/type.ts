@@ -21,6 +21,16 @@ export interface SCRequestConfig<T = AxiosResponse> extends AxiosRequestConfig {
   needSubjectId?: boolean
   /** 请求含密钥时，仅记录错误摘要。 */
   sensitiveBody?: boolean
+  /** 为 true 时拦截器不弹错误提示（handled 为 false），由调用方自行处理 */
+  silentError?: boolean
+}
+
+/** 业务错误：拦截器对 code != 200 的响应 reject 的对象 */
+export interface BusinessError {
+  code: number
+  msg: string
+  /** 拦截器是否已经提示过用户 */
+  handled: boolean
 }
 
 /* 错误码响应中间层类型 */

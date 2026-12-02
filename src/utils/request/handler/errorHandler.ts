@@ -35,18 +35,34 @@ const showReloginConfirm = () => {
   }
 }
 
-/** 业务码是否已在 BUSINESS_CODE 登记统一提示（消费方据此避免对同一错误重复弹窗） */
+/** 错误是否已由请求层提示过用户 */
+export const isHandledError = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  (error as { handled?: unknown }).handled === true
+
+/**
+ * 业务码是否已在 BUSINESS_CODE 登记统一提示
+ * @deprecated 使用 isHandledError 判断错误是否已经提示过用户
+ */
 export const hasBusinessErrorHandler = (code: number): boolean =>
   code in BUSINESS_CODE
 
-export const handleBusinessError = (code: number, message: string) => {
+export const handleBusinessError = (
+  code: number,
+  message: string,
+  silent = false
+): boolean => {
+  if (silent) return false
   if (!hasBusinessErrorHandler(code)) {
     console.warn(`未定义的业务错误码 ${code}，请在 BUSINESS_CODE 中补充`)
-    return
+    ElMessage.error(message || '操作失败')
+    return true
   }
   if (code === 401) {
     showReloginConfirm()
-    return
+    return true
   }
   ElMessage.error(message ?? BUSINESS_CODE[code])
+  return true
 }
