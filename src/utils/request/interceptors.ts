@@ -64,10 +64,12 @@ export const globalResponseInterceptor = async (
 ): Promise<any> => {
   const { silentError } = res.config as SCRequestConfig
   if (res.data instanceof Blob) {
-    // 尝试解析是否为 JSON 错误
+    if (!res.data.type.includes('application/json')) return res
+    // 仅将带有数字类型失败码的 JSON 响应视为业务错误
     try {
       const text = await res.data.text()
       const { code, msg } = JSON.parse(text) as BaseResponse
+      if (typeof code !== 'number' || code == 200) return res
       const handled = handleBusinessError(code, msg, silentError)
       return Promise.reject({ code, msg, handled } satisfies BusinessError)
     } catch {
@@ -82,6 +84,7 @@ export const globalResponseInterceptor = async (
 
 /** 全局响应错误拦截：统一 HTTP 错误提示 */
 export const globalResponseInterceptorCatch = async (error: any) => {
+  if (axios.isCancel(error)) return Promise.reject(error)
   const status = error?.response?.status
   const msg = HTTP_ERROR_CODE[status] ?? `未知错误(${status ?? '网络错误'})`
   if (error?.config?.sensitiveBody) {
@@ -89,8 +92,7 @@ export const globalResponseInterceptorCatch = async (error: any) => {
   } else {
     console.error('错误的响应', msg, error)
   }
-  if (axios.isCancel(error)) return Promise.reject(error)
-  if (error.config?.silentError) {
+  if (error?.config?.silentError) {
     error.handled = false
     return Promise.reject(error)
   }
