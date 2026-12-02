@@ -1,6 +1,13 @@
-import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios'
+import axios, {
+  type AxiosResponse,
+  type InternalAxiosRequestConfig
+} from 'axios'
+import { ElMessage } from 'element-plus'
 import { HTTP_ERROR_CODE } from '@/constant/errorCode.ts'
-import { handleBusinessError } from './handler/errorHandler'
+import {
+  handleBusinessError,
+  showReloginConfirm
+} from './handler/errorHandler'
 import type { BusinessError, SCRequestConfig } from './type'
 import { getToken } from '../auth'
 import { PROCESS_PROJECT_ID_KEY } from '@/constant/globalVariables'
@@ -74,7 +81,7 @@ export const globalResponseInterceptor = async (
 }
 
 /** 全局响应错误拦截：统一 HTTP 错误提示 */
-export const globalResponseInterceptorCatch = (error: any) => {
+export const globalResponseInterceptorCatch = async (error: any) => {
   const status = error?.response?.status
   const msg = HTTP_ERROR_CODE[status] ?? `未知错误(${status ?? '网络错误'})`
   if (error?.config?.sensitiveBody) {
@@ -82,5 +89,37 @@ export const globalResponseInterceptorCatch = (error: any) => {
   } else {
     console.error('错误的响应', msg, error)
   }
+  if (axios.isCancel(error)) return Promise.reject(error)
+  if (error.config?.silentError) {
+    error.handled = false
+    return Promise.reject(error)
+  }
+  if (status === 401) {
+    showReloginConfirm()
+    error.handled = true
+    return Promise.reject(error)
+  }
+
+  let message: string | undefined
+  const data = error.response?.data
+  if (data instanceof Blob && data.type.includes('application/json')) {
+    try {
+      const json = JSON.parse(await data.text()) as { msg?: unknown } | null
+      if (typeof json?.msg === 'string' && json.msg) message = json.msg
+    } catch {
+      // JSON 错误响应无法读取或解析时，回退到通用错误提示
+    }
+  }
+  if (!message) {
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+      message = '请求超时，请稍后重试'
+    } else if (!error.response) {
+      message = '网络异常，请检查网络连接'
+    } else {
+      message = HTTP_ERROR_CODE[status] ?? `请求失败(${status})`
+    }
+  }
+  ElMessage.error({ message, grouping: true })
+  error.handled = true
   return Promise.reject(error)
 }

@@ -12,7 +12,7 @@ export const setConfirmReloginAction = (action: () => Promise<void>) => {
 }
 
 /** 登录过期走弹窗确认而非消息条，且全局同时只保留一个 */
-const showReloginConfirm = () => {
+export const showReloginConfirm = () => {
   if (!isRelogin.show) {
     isRelogin.show = true
     ElMessageBox.confirm(
@@ -63,6 +63,6 @@ export const handleBusinessError = (
     showReloginConfirm()
     return true
   }
-  ElMessage.error(message ?? BUSINESS_CODE[code])
+  ElMessage.error(message || BUSINESS_CODE[code])
   return true
 }
