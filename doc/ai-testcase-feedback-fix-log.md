@@ -2,7 +2,7 @@
 
 > 阶段提交说明（2026-11-13）：本次提交保存修复实现与隔离回归成果，不代表最终验收或上线批准。独立代码审核发现三个待测试环境复现确认的风险：停止请求缺少 taskId 约束，可能误停同项目新任务；读取旧成功记录的数据库异常可能被当作无旧成功并进入降级；提取提交仅复核素材 hash，可能覆盖在途更新的评审清单。三项尚未修复，后续先真实复现，再安排修复及复验。下文“完成”为实现及所列隔离验证状态，不表示上述风险已关闭。
 
-设计依据：`.codex/ai-testcase-20261110-feedback-review.md`（2026-11-13 最新口径）。
+设计依据：历史评审 `.codex/ai-testcase-20261110-feedback-review.md`（2026-11-13 当时口径；已归档，位置见 [文档归档索引](./ARCHIVE_INDEX.md)）。
 
 工作区保护：前端原有 `.env.development`、两个生成记录弹窗修改；后端原有 `.gitignore`、`pom.xml`、`application-dev.yml`、`docs/` 均保留。
 
@@ -78,7 +78,7 @@
 ## D1 · 完成：旧设计文档口径纠正
 
 - 内容/方式：two-stage-plan / two-stage-feasibility 删除无清单自动回落、一步式快速模式和下载不变等过时指导，明确最新报告优先、两版强制闸门、增量待处理集以及常规版合并确认范围。
-- 文件：`.codex/ai-testcase-two-stage-plan.md`、`.codex/ai-testcase-two-stage-feasibility.md`（仓库忽略目录，已授权写回原文件）。
+- 文件：历史路径 `.codex/ai-testcase-two-stage-plan.md`、`.codex/ai-testcase-two-stage-feasibility.md`（当时位于仓库忽略目录并已授权写回；现已归档，位置见 [文档归档索引](./ARCHIVE_INDEX.md)）。
 - 验证：按条核对并检索旧口径；只保留历史背景描述与“禁止回落”的当前说明。
 - 限制：旧实施摘要保留历史实现记录，不作为当前设计口径。
 

@@ -1,5 +1,7 @@
 # 首轮执行记录表补全覆盖修复实施记录
 
+> 2026-12-02 证据位置更新：本文原 `logs/` 下的验证产物已迁至 `D:/project-doc-archive/rebuild_project/2026-12-02/logs/`，逐文件校验后保留原内容和相对层级，详见 [归档索引](./ARCHIVE_INDEX.md)。下文历史命令与输出记录保留当时位置；查证旧 `logs/...` 文件时，应以归档根目录拼接路径。重跑验证请使用新的 `-OutputDirectory`，避免覆盖历史证据。本次仅迁移资料，不重新执行或改写当时的验证结论。
+
 日期：2026-12-01。状态：本地实现及字段类型补修完成，后端编译、前端类型检查、可控回归和原会话独立复审通过；按用户授权提交。真实AI与目标环境验收项仍待核验，未推送、部署或启动/重启服务，未修改真实数据库、未调用真实AI。最终复审见 `execution-record-feature-fill-fix-review.md`，下文保留分轮交付记录。
 
 ## 工作区基线与授权
@@ -63,7 +65,7 @@ $env:JAVA_HOME = 'C:/Program Files/Java/jdk1.8.0_281'
 | 真正文件错误 | 缺Word模板、写入异常、Controller的ZIP写入异常必须抛出，不能被AI降级捕获；完整任务不生成误导性失败说明。 |
 | 规模与批次数 | 25个范围×121条=3025条，临时键匹配与实际生成流程全部成功，精确为275批。只证明批次数/映射/可控内容处理，不证明真实AI延迟。 |
 
-本地证据目录：`D:/project/rebuild_project/logs/execution-record-fill/`（仓库已有logs忽略规则，不把二进制产物纳入代码改动）。包含 `backend-compile.log`、`frontend-typecheck.log`、`regression.log`、`verification-summary.txt`、`prompt-seed-check.txt`、产物SHA256清单、12个Excel、可靠性/截图Word、部分失败Excel和实际Controller ZIP。脚本重跑可重建fixture模板及文件。所有Word使用测试自造的最小循环模板，专用表格生成器为真实生产代码；本轮验证结构及内容，不等于部署模板的视觉验收。
+现存证据目录：`D:/project-doc-archive/rebuild_project/2026-12-02/logs/execution-record-fill/`（2026-12-02 从原 `D:/project/rebuild_project/logs/execution-record-fill/` 迁出；仓库已有logs忽略规则，不把二进制产物纳入代码改动）。包含 `backend-compile.log`、`frontend-typecheck.log`、`regression.log`、`verification-summary.txt`、`prompt-seed-check.txt`、产物SHA256清单、12个Excel、可靠性/截图Word、部分失败Excel和实际Controller ZIP。脚本重跑可重建fixture模板及文件。所有Word使用测试自造的最小循环模板，专用表格生成器为真实生产代码；本轮验证结构及内容，不等于部署模板的视觉验收。
 
 ## 耗时评估与待环境验收
 
@@ -112,7 +114,7 @@ $env:JAVA_HOME = 'C:/Program Files/Java/jdk1.8.0_281'
 - 实际Excel/Controller ZIP的86条错误格式输入：输入86、完整0、其他未完成86，计划/实际8批；逐单元格断言非法内容不写入、有用的另一字符串保留，逐条核对生成说明中的文件、范围、原编号与两个字段具体原因。正常两字符串另生成Excel，完整1、无未完成说明。
 - 负对照使用补修前生产源码编译到单独的证据目录，运行同一新测试，预期在 `object-valid-step` 字段原因断言失败；修复后的生产类运行全部通过。未覆盖或回写生产target类。该对照证明新测试确实能捕获原P2。
 
-本轮证据位于 `D:/project/rebuild_project/logs/execution-record-fill-type-validation/`：
+本轮证据现存于 `D:/project-doc-archive/rebuild_project/2026-12-02/logs/execution-record-fill-type-validation/`（原 `D:/project/rebuild_project/logs/execution-record-fill-type-validation/`，2026-12-02 迁出）：
 
 | 证据 | 内容 |
 | --- | --- |
