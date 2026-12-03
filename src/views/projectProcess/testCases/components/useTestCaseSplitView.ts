@@ -3,11 +3,11 @@ import { isHandledError } from '@/utils/request/handler/errorHandler'
 import { Back } from '@element-plus/icons-vue'
 import type {
   TestCaseAiDocSetRecord,
-  TestCaseDownloadMode
+  TestCaseDownloadSelection
 } from '@/types/projectProcess/testCases'
 import {
   getTestCaseDownloadParams,
-  TEST_CASE_DOWNLOAD_LABELS
+  getTestCaseDownloadFiles
 } from '../testCaseDownload.config'
 import {
   downloadAiTestCaseAPI,
@@ -35,6 +35,7 @@ export const useTestCaseSplitView = (
 ) => {
   const { scConfirm } = useScConfirm()
   const aiTaskStore = useAiTaskStore()
+  const downloadRoute = useRoute()
 
   /** 生成/下载共用范围参数 */
   const scopeParams = computed(() => ({
@@ -42,6 +43,12 @@ export const useTestCaseSplitView = (
     ...(props.subFeature ? { subFeature: props.subFeature } : {}),
     ...(props.subsystem ? { subsystem: props.subsystem.id } : {})
   }))
+  let downloadRevision = 0
+  watch(
+    () => [downloadRoute.fullPath, JSON.stringify(scopeParams.value)],
+    () => downloadRevision++,
+    { flush: 'sync' }
+  )
 
   /** 用户文档集（feature=8，2026-11-12 需求6.2）：整特性一张用例表，
    *  生成=单次 AI 步骤扩写（触发点40），不走逐项提取/生成/重新生成 */
@@ -232,38 +239,59 @@ export const useTestCaseSplitView = (
     void generation.generate({ caseType, mode: generateMode.value })
   }
   const openDownload = () => {
-    if (isDocSet.value || isPerformance.value) void handleDownloadWord('detail')
+    if (isDocSet.value || isPerformance.value)
+      void handleDownloadWord({
+        scope: 'current',
+        caseType: 'detail',
+        format: 'word'
+      })
     else downloadDialogVisible.value = true
   }
 
   const downloading = ref(false)
-  const handleDownloadWord = async (mode: TestCaseDownloadMode) => {
-    if (downloading.value) return
+  const handleDownloadWord = async (selection: TestCaseDownloadSelection) => {
+    if (downloading.value || selection.scope !== 'current') return false
     downloading.value = true
     const subjectId = sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY)
     const downloadScope = { ...scopeParams.value }
     const downloadScopeName = scopeName.value
+    const directDownload = isDocSet.value || isPerformance.value
+    const downloadPath = downloadRoute.fullPath
+    const revision = downloadRevision
+    const isCurrent = () =>
+      extractionActive &&
+      revision === downloadRevision &&
+      sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY) === subjectId &&
+      downloadRoute.fullPath === downloadPath &&
+      JSON.stringify(scopeParams.value) === JSON.stringify(downloadScope)
     try {
       const detail = await getProcessProjectDetail()
       if (!subjectId || !detail || String(detail.id) !== subjectId)
         throw new Error('未获取到点击时的项目信息')
+      if (!isCurrent()) return false
       const response = await downloadAiTestCaseAPI({
         subjectId,
         ...downloadScope,
-        ...getTestCaseDownloadParams(mode)
+        ...getTestCaseDownloadParams(selection)
       })
+      if (!isCurrent()) return false
       await downloadFile(
         response,
-        `测试用例-${mode === 'detail' ? '' : `${TEST_CASE_DOWNLOAD_LABELS[mode]}-`}${detail.code}-${downloadScopeName}.docx`
+        directDownload
+          ? `测试用例-${detail.code}-${downloadScopeName}.docx`
+          : getTestCaseDownloadFiles(selection, downloadScopeName, detail.code)
+              .download
       )
+      return true
     } catch (error) {
-      if (!isHandledError(error)) {
+      if (isCurrent() && !isHandledError(error)) {
         ElMessage.error(
           error instanceof Error
             ? error.message
             : '用例文档下载失败，请稍后重试'
         )
       }
+      return false
     } finally {
       downloading.value = false
     }

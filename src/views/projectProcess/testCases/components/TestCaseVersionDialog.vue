@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { CaseType } from '../useTestCaseGeneration'
-import type { TestCaseDownloadMode } from '@/types/projectProcess/testCases'
+import type { TestCaseDownloadHandler } from '@/types/projectProcess/testCases'
 import { useRoute } from 'vue-router'
+import TestCaseDownloadDialog from './TestCaseDownloadDialog.vue'
 
 const visible = defineModel<boolean>({ required: true })
 const props = withDefaults(
@@ -11,13 +12,17 @@ const props = withDefaults(
     disabled?: boolean
     allowAll?: boolean
     contextKey?: string
+    fixedScope?: 'current' | 'allFeatures'
+    scopeLabel?: string
+    fileScopeLabel?: string
+    downloadHandler?: TestCaseDownloadHandler
   }>(),
   { disabled: false, allowAll: false, contextKey: '' }
 )
 const route = useRoute()
 // 版本尚未选择时切换页面或范围，关闭旧选择框，避免把旧操作应用于新范围。
 watch(
-  () => [route.fullPath, props.contextKey],
+  () => [route.fullPath, props.contextKey, props.fixedScope],
   () => {
     visible.value = false
   },
@@ -25,21 +30,9 @@ watch(
 )
 const emit = defineEmits<{
   select: [caseType: CaseType]
-  download: [mode: TestCaseDownloadMode]
-  all: []
 }>()
 
-const download = (mode: TestCaseDownloadMode) => {
-  if (props.action !== 'download' || props.disabled || !visible.value) return
-  visible.value = false
-  emit('download', mode)
-}
-
 const select = (caseType: CaseType) => {
-  if (props.action === 'download') {
-    download(caseType)
-    return
-  }
   if (props.disabled || !visible.value) return
   visible.value = false
   emit('select', caseType)
@@ -47,7 +40,19 @@ const select = (caseType: CaseType) => {
 </script>
 
 <template>
+  <TestCaseDownloadDialog
+    v-if="action === 'download'"
+    v-model="visible"
+    :title="title"
+    :disabled="disabled"
+    :allow-all="allowAll"
+    :fixed-scope="fixedScope"
+    :scope-label="scopeLabel"
+    :file-scope-label="fileScopeLabel"
+    :download-handler="downloadHandler"
+  />
   <ScDialog
+    v-else
     v-model="visible"
     :title="title"
     dialog-width="480px"
@@ -78,30 +83,6 @@ const select = (caseType: CaseType) => {
         <span class="version-title">常规版测试用例</span>
         <span class="version-description">
           一测试项一条用例，合并全部功能点，数据包含正用例与反用例。
-        </span>
-      </button>
-      <button
-        v-if="action === 'download'"
-        type="button"
-        class="version-option"
-        :disabled="disabled"
-        @click="download('reduced')"
-      >
-        <span class="version-title">精简版测试用例</span>
-        <span class="version-description">
-          沿用各测试项最近成功生成的版本，清空首次及回归测试的结果、时间、人员，以及结论。
-        </span>
-      </button>
-      <button
-        v-if="allowAll && action === 'download'"
-        type="button"
-        class="version-option"
-        :disabled="disabled"
-        @click="((visible = false), emit('all'))"
-      >
-        <span class="version-title">下载全部测试用例（九特性详细版）</span>
-        <span class="version-description">
-          九特性合并为一个 Word，用户文档集、性能效率保留专用表格格式。
         </span>
       </button>
     </div>

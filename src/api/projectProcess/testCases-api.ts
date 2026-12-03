@@ -111,7 +111,7 @@ export const getDocSetAPI = (subjectId: string) =>
     params: { subjectId }
   })
 
-/** 精简版不指定生成版本；服务端按持久化成功记录选择版本，并确认执行了精简导出。 */
+/** 打包模式由服务端从同一份原版文档派生精简版，确认后才允许保存 ZIP。 */
 export const downloadAiTestCaseAPI = async (
   params: TestCaseAiDownloadParams
 ) => {
@@ -122,10 +122,13 @@ export const downloadAiTestCaseAPI = async (
     method: 'GET'
   })
   if (
-    params.exportMode === 'reduced' &&
-    response.headers['x-test-case-export-mode'] !== 'reduced'
+    params.exportMode === 'bundle' &&
+    (response.headers['x-test-case-export-mode'] !== 'bundle' ||
+      !String(response.headers['content-type']).includes('application/zip') ||
+      !(response.data instanceof Blob) ||
+      response.data.size === 0)
   ) {
-    throw new Error('当前服务未确认精简版导出，请更新服务后重试')
+    throw new Error('当前服务未返回有效的原版及精简版压缩包，请更新服务后重试')
   }
   return response
 }

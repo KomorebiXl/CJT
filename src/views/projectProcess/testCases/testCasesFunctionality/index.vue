@@ -5,7 +5,7 @@ import { isHandledError } from '@/utils/request/handler/errorHandler'
 import type {
   TestCaseFnSystemData,
   TestCaseFnSystemSearchParams,
-  TestCaseDownloadMode
+  TestCaseDownloadSelection
 } from '@/types/projectProcess/testCases'
 import {
   downloadAiTestCaseAPI,
@@ -23,7 +23,7 @@ import {
 import { useAllTestCasesDownload } from '../useAllTestCasesDownload'
 import {
   getTestCaseDownloadParams,
-  TEST_CASE_DOWNLOAD_LABELS
+  getTestCaseDownloadFiles
 } from '../testCaseDownload.config'
 import {
   useTestCaseGeneration,
@@ -37,6 +37,7 @@ import { sessionStorage } from '@/utils/storage'
 
 const { scConfirm } = useScConfirm()
 const aiTaskStore = useAiTaskStore()
+const downloadRoute = useRoute()
 const generation = useTestCaseGeneration({
   scope: { ...TEST_CASE_FN_SCOPE, featureName: '功能性' }
 })
@@ -64,6 +65,12 @@ const tableColumns = reactive<TableColumns>([
 ])
 
 const currentSystem = ref<{ id: string; name: string } | null>(null)
+let downloadRevision = 0
+watch(
+  () => [downloadRoute.fullPath, currentSystem.value?.id],
+  () => downloadRevision++,
+  { flush: 'sync' }
+)
 
 const openSystem = (row: TestCaseFnSystemData) => {
   currentSystem.value = { id: row.id, name: row.name }
@@ -133,36 +140,48 @@ const handleExtractFunctionPoints = async (
 /** 外层「下载测试用例」：功能性全子系统整合为一个 Word 文档（按用例版本下载，默认详细版） */
 const downloading = ref(false)
 const handleDownloadTestCases = async (
-  mode: TestCaseDownloadMode = 'detail'
+  selection: TestCaseDownloadSelection
 ) => {
-  if (downloading.value) return
+  if (downloading.value || selection.scope !== 'current') return false
   downloading.value = true
   const subjectId = sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY)
+  const downloadPath = downloadRoute.fullPath
+  const revision = downloadRevision
+  const isCurrent = () =>
+    extractionActive &&
+    revision === downloadRevision &&
+    sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY) === subjectId &&
+    downloadRoute.fullPath === downloadPath &&
+    !currentSystem.value
   try {
     const detail = await getProcessProjectDetail()
     if (!subjectId || !detail || String(detail.id) !== subjectId)
       throw new Error('未获取到点击时的项目信息')
+    if (!isCurrent()) return false
     const response = await downloadAiTestCaseAPI({
       subjectId: String(detail.id),
       ...TEST_CASE_FN_SCOPE,
-      ...getTestCaseDownloadParams(mode)
+      ...getTestCaseDownloadParams(selection)
     })
+    if (!isCurrent()) return false
     await downloadFile(
       response,
-      `测试用例-${mode === 'detail' ? '' : `${TEST_CASE_DOWNLOAD_LABELS[mode]}-`}${detail.code}.docx`
+      getTestCaseDownloadFiles(selection, '功能性', detail.code).download
     )
+    return true
   } catch (error) {
-    if (!isHandledError(error)) {
+    if (isCurrent() && !isHandledError(error)) {
       ElMessage.error(
         error instanceof Error ? error.message : '用例文档下载失败，请稍后重试'
       )
     }
+    return false
   } finally {
     downloading.value = false
   }
 }
 
-/** 与指引页共用九特性详细版能力，单功能性版本下载保持原范围。 */
+/** 与指引页共用九特性下载；范围、版本、下载方式由同屏选项显式传入。 */
 const { downloadingAll, handleDownloadAllTestCases } = useAllTestCasesDownload()
 
 // ---- 2026-11-13 生成/下载入口整合：类型选择弹窗 ----
@@ -173,14 +192,12 @@ const pickGenerate = (caseType: CaseType) => {
   void generation.generate({ caseType, mode: 'increment' })
 }
 
-const pickDownload = (mode: TestCaseDownloadMode | 'all') => {
-  downloadDialogVisible.value = false
-  if (mode === 'all') {
-    void handleDownloadAllTestCases()
-    return
-  }
-  void handleDownloadTestCases(mode)
-}
+const pickDownload = (selection: TestCaseDownloadSelection) =>
+  downloading.value || downloadingAll.value
+    ? Promise.resolve(false)
+    : selection.scope === 'allFeatures'
+      ? handleDownloadAllTestCases(selection)
+      : handleDownloadTestCases(selection)
 
 // 进入页面时接上本项目进行中的任务（刷新/换设备/他人发起均可恢复进度卡片）
 onMounted(async () => {
@@ -303,8 +320,10 @@ const pageConfig: PageConfig<TestCaseFnSystemData> = {
       action="download"
       allow-all
       :disabled="downloading || downloadingAll"
-      @download="pickDownload"
-      @all="pickDownload('all')"
+      scope-label="功能性 · 全部子系统"
+      file-scope-label="功能性"
+      :context-key="String(currentSystem?.id ?? '')"
+      :download-handler="pickDownload"
     />
   </div>
 </template>
