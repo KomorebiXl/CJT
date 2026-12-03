@@ -304,16 +304,21 @@ export type AiFunctionPointReviewParams = {
   items: AiFunctionPoint[]
 }
 
+/** 下载选项独立于生成版本；精简版由服务端选择各测试项最近成功生成的版本。 */
+export type TestCaseDownloadMode = 'detail' | 'simple' | 'reduced'
+
+export type TestCaseDownloadVersionParams =
+  | { caseType?: 'detail' | 'simple'; exportMode?: never }
+  | { exportMode: 'reduced'; caseType?: never }
+
 /** 用例 Word 下载：九特性使用 scope=allFeatures；无 scope 保持旧单特性/旧范围契约。 */
 export type TestCaseAiDownloadParams = {
   subjectId: string
-  /** 九特性集中下载，须显式选择版本；不与单特性范围混用 */
+  /** 九特性集中下载，须显式选择版本或精简模式；不与单特性范围混用 */
   scope?: 'allFeatures'
   /** 单特性码；无 scope 且为空时沿用旧普通范围1-7并附文档集，不含性能 */
   feature?: string
   /** 子特性码（功能性固定 1；六个特性不传=整体特性导出） */
   subFeature?: string
   subsystem?: string
-  /** 用例版本（detail 详细-默认；simple 常规版，导出常规版落库记录） */
-  caseType?: 'detail' | 'simple'
-}
+} & TestCaseDownloadVersionParams

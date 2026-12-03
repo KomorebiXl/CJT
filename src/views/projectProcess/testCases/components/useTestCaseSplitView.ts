@@ -1,7 +1,14 @@
 import { ElMessage } from 'element-plus'
 import { isHandledError } from '@/utils/request/handler/errorHandler'
 import { Back } from '@element-plus/icons-vue'
-import type { TestCaseAiDocSetRecord } from '@/types/projectProcess/testCases'
+import type {
+  TestCaseAiDocSetRecord,
+  TestCaseDownloadMode
+} from '@/types/projectProcess/testCases'
+import {
+  getTestCaseDownloadParams,
+  TEST_CASE_DOWNLOAD_LABELS
+} from '../testCaseDownload.config'
 import {
   downloadAiTestCaseAPI,
   getDocSetAPI
@@ -230,7 +237,7 @@ export const useTestCaseSplitView = (
   }
 
   const downloading = ref(false)
-  const handleDownloadWord = async (caseType: CaseType) => {
+  const handleDownloadWord = async (mode: TestCaseDownloadMode) => {
     if (downloading.value) return
     downloading.value = true
     const subjectId = sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY)
@@ -243,15 +250,19 @@ export const useTestCaseSplitView = (
       const response = await downloadAiTestCaseAPI({
         subjectId,
         ...downloadScope,
-        caseType
+        ...getTestCaseDownloadParams(mode)
       })
       await downloadFile(
         response,
-        `测试用例-${caseType === 'simple' ? '常规版-' : ''}${detail.code}-${downloadScopeName}.docx`
+        `测试用例-${mode === 'detail' ? '' : `${TEST_CASE_DOWNLOAD_LABELS[mode]}-`}${detail.code}-${downloadScopeName}.docx`
       )
     } catch (error) {
       if (!isHandledError(error)) {
-        ElMessage.error('用例文档下载失败，请稍后重试')
+        ElMessage.error(
+          error instanceof Error
+            ? error.message
+            : '用例文档下载失败，请稍后重试'
+        )
       }
     } finally {
       downloading.value = false

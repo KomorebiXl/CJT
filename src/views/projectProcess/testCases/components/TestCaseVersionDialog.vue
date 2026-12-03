@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CaseType } from '../useTestCaseGeneration'
+import type { TestCaseDownloadMode } from '@/types/projectProcess/testCases'
 import { useRoute } from 'vue-router'
 
 const visible = defineModel<boolean>({ required: true })
@@ -24,10 +25,21 @@ watch(
 )
 const emit = defineEmits<{
   select: [caseType: CaseType]
+  download: [mode: TestCaseDownloadMode]
   all: []
 }>()
 
+const download = (mode: TestCaseDownloadMode) => {
+  if (props.action !== 'download' || props.disabled || !visible.value) return
+  visible.value = false
+  emit('download', mode)
+}
+
 const select = (caseType: CaseType) => {
+  if (props.action === 'download') {
+    download(caseType)
+    return
+  }
   if (props.disabled || !visible.value) return
   visible.value = false
   emit('select', caseType)
@@ -66,6 +78,18 @@ const select = (caseType: CaseType) => {
         <span class="version-title">常规版测试用例</span>
         <span class="version-description">
           一测试项一条用例，合并全部功能点，数据包含正用例与反用例。
+        </span>
+      </button>
+      <button
+        v-if="action === 'download'"
+        type="button"
+        class="version-option"
+        :disabled="disabled"
+        @click="download('reduced')"
+      >
+        <span class="version-title">精简版测试用例</span>
+        <span class="version-description">
+          沿用各测试项最近成功生成的版本，清空首次及回归测试的结果、时间、人员，以及结论。
         </span>
       </button>
       <button

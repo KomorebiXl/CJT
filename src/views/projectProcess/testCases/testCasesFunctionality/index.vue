@@ -4,7 +4,8 @@ import { ElMessage } from 'element-plus'
 import { isHandledError } from '@/utils/request/handler/errorHandler'
 import type {
   TestCaseFnSystemData,
-  TestCaseFnSystemSearchParams
+  TestCaseFnSystemSearchParams,
+  TestCaseDownloadMode
 } from '@/types/projectProcess/testCases'
 import {
   downloadAiTestCaseAPI,
@@ -20,6 +21,10 @@ import {
   createTestCaseFnTaskMeta
 } from './testCasesFunctionality.config'
 import { useAllTestCasesDownload } from '../useAllTestCasesDownload'
+import {
+  getTestCaseDownloadParams,
+  TEST_CASE_DOWNLOAD_LABELS
+} from '../testCaseDownload.config'
 import {
   useTestCaseGeneration,
   type CaseType,
@@ -128,7 +133,7 @@ const handleExtractFunctionPoints = async (
 /** 外层「下载测试用例」：功能性全子系统整合为一个 Word 文档（按用例版本下载，默认详细版） */
 const downloading = ref(false)
 const handleDownloadTestCases = async (
-  caseType: 'detail' | 'simple' = 'detail'
+  mode: TestCaseDownloadMode = 'detail'
 ) => {
   if (downloading.value) return
   downloading.value = true
@@ -140,15 +145,17 @@ const handleDownloadTestCases = async (
     const response = await downloadAiTestCaseAPI({
       subjectId: String(detail.id),
       ...TEST_CASE_FN_SCOPE,
-      caseType
+      ...getTestCaseDownloadParams(mode)
     })
     await downloadFile(
       response,
-      `测试用例-${caseType === 'simple' ? '常规版-' : ''}${detail.code}.docx`
+      `测试用例-${mode === 'detail' ? '' : `${TEST_CASE_DOWNLOAD_LABELS[mode]}-`}${detail.code}.docx`
     )
   } catch (error) {
     if (!isHandledError(error)) {
-      ElMessage.error('用例文档下载失败，请稍后重试')
+      ElMessage.error(
+        error instanceof Error ? error.message : '用例文档下载失败，请稍后重试'
+      )
     }
   } finally {
     downloading.value = false
@@ -166,7 +173,7 @@ const pickGenerate = (caseType: CaseType) => {
   void generation.generate({ caseType, mode: 'increment' })
 }
 
-const pickDownload = (mode: 'detail' | 'simple' | 'all') => {
+const pickDownload = (mode: TestCaseDownloadMode | 'all') => {
   downloadDialogVisible.value = false
   if (mode === 'all') {
     void handleDownloadAllTestCases()
@@ -296,7 +303,7 @@ const pageConfig: PageConfig<TestCaseFnSystemData> = {
       action="download"
       allow-all
       :disabled="downloading || downloadingAll"
-      @select="pickDownload"
+      @download="pickDownload"
       @all="pickDownload('all')"
     />
   </div>

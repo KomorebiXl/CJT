@@ -111,14 +111,24 @@ export const getDocSetAPI = (subjectId: string) =>
     params: { subjectId }
   })
 
-/** 测试用例-AI 复杂版用例 Word 下载（caseType=simple 导出常规版记录） */
-export const downloadAiTestCaseAPI = (params: TestCaseAiDownloadParams) =>
-  request.download({
+/** 精简版不指定生成版本；服务端按持久化成功记录选择版本，并确认执行了精简导出。 */
+export const downloadAiTestCaseAPI = async (
+  params: TestCaseAiDownloadParams
+) => {
+  const response = await request.download({
     needSubjectId: false,
     url: `${testCaseResultBaseUrl}/aiTestCase/download`,
     params,
     method: 'GET'
   })
+  if (
+    params.exportMode === 'reduced' &&
+    response.headers['x-test-case-export-mode'] !== 'reduced'
+  ) {
+    throw new Error('当前服务未确认精简版导出，请更新服务后重试')
+  }
+  return response
+}
 
 // ---- 两段式：功能点提取与评审 ----
 

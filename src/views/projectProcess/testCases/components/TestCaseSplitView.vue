@@ -55,7 +55,7 @@ const {
       action="download"
       :context-key="JSON.stringify(scopeParams)"
       :disabled="downloading"
-      @select="handleDownloadWord"
+      @download="handleDownloadWord"
     />
     <div class="details-header">
       <div class="header-buttons">

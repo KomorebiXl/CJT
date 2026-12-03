@@ -62,7 +62,8 @@ const steps = computed<StepItems>(() => [
   {
     title: '下载全部测试用例',
     desc: [
-      '选择下载详细版或常规版，将当前项目九特性的现有测试用例汇总为一个 Word 文档。',
+      '选择详细版、常规版或精简版，将当前项目九特性的现有测试用例汇总为一个 Word 文档。',
+      '精简版沿用各测试项最近成功生成的版本，并清空首次及回归测试的结果、时间、人员，以及结论。',
       '用户文档集、性能效率各自保留专用表格格式。'
     ],
     permission: 'acceptance:result:aiTestCase:download',
@@ -154,7 +155,7 @@ const handleRoutePage = async () => {
       title="选择下载版本（全部特性）"
       action="download"
       :disabled="downloadingAll"
-      @select="handleDownloadAllTestCases"
+      @download="handleDownloadAllTestCases"
     />
     <el-alert
       v-if="downloadError"
