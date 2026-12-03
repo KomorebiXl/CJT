@@ -1,4 +1,7 @@
-import type { DynamicFileListResponse } from './projectProcessCommon'
+import type {
+  DynamicFileColumn,
+  DynamicFileListResponse
+} from './projectProcessCommon'
 import type { FileItem } from '@/types/common'
 
 /** 测试用例功能性-系统名称搜索参数 */
@@ -29,6 +32,15 @@ export type TestCaseFnItemSearchParams = {
 /** 测试用例功能性-测试项行（含回归列与回归测试截图；动态文件字段运行时存在，不在类型内声明） */
 export type TestCaseFnItemResult = {
   id: string
+  subjectId?: string
+  itemRef?: string
+  sourceType?: 'PLAN' | 'RESULT'
+  sourceId?: string
+  actualResultId?: string | null
+  planId?: string | null
+  sourceVersion?: string
+  sourceFiles?: DynamicFileColumn[]
+  generationState?: 'MISSING' | 'CURRENT' | 'STALE' | 'LEGACY_COMPATIBLE'
   /** 序号 */
   serialNumber: string
   /** 测试项 */
@@ -140,8 +152,37 @@ export type TestCaseAiExpansion = {
 }
 
 /** AI 扩写-重新生成参数（单项/小批量 ≤10，同步接口） */
-export type TestCaseAiRegenerateParams = {
-  resultIds: string[]
+export type TestCaseAiRegenerateParams =
+  | { resultIds: string[]; itemRefs?: never; expectedSourceVersions?: never }
+  | {
+      itemRefs: string[]
+      expectedSourceVersions: Record<string, string>
+      resultIds?: never
+    }
+
+export type TestCaseSourceTarget =
+  { itemRef: string; resultId?: never } | { resultId: string; itemRef?: never }
+
+export type FunctionPointSourceSnapshot = {
+  items: AiFunctionPoint[]
+  itemRef: string
+  sourceVersion: string
+}
+
+export type FunctionPointEditorProps = {
+  resultId?: string
+  itemRef?: string
+  sourceVersion?: string
+  itemName?: string
+  itemNumber?: string
+}
+
+export type TestCaseSplitViewProps = {
+  feature: string
+  featureName: string
+  subFeature?: string
+  subsystem?: { id: string; name: string }
+  showBack?: boolean
 }
 
 /** AI 扩写-单条生成结果（status：1 成功 2 降级-原文回填 3 失败） */
@@ -238,6 +279,7 @@ export type FunctionPointFailurePage = {
 /** 功能点（2026-11-18 起提取后可直接生成，无需人工确认；pointType：1 功能点 0 非功能剔除区；status：0 提取默认 1 历史已确认 2 已剔除，0/1 生成时均有效） */
 export type AiFunctionPoint = {
   id?: string
+  itemRef?: string
   resultId?: string
   /** 功能点名称（剔除区行为剔除原文） */
   name: string

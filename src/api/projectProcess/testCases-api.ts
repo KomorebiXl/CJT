@@ -4,6 +4,8 @@ import type {
   FunctionPointFailurePage,
   FunctionPointFailureQuery,
   AiFunctionPoint,
+  FunctionPointSourceSnapshot,
+  TestCaseSourceTarget,
   AiFunctionPointReviewParams,
   TestCaseAiDocSetGenerateParams,
   TestCaseAiDocSetRecord,
@@ -55,7 +57,7 @@ export const getTestCaseFnItemListAPI = (
 export const regenerateAiTestCaseAPI = (data: TestCaseAiRegenerateParams) =>
   request.post<DataResponse<TestCaseAiRegenerateItem[]>>({
     url: `${testCaseResultBaseUrl}/aiTestCase/regenerate`,
-    timeout: aiSyncTimeout(data.resultIds.length),
+    timeout: aiSyncTimeout((data.resultIds ?? data.itemRefs).length),
     data
   })
 
@@ -134,7 +136,7 @@ export const extractFunctionPointsSyncAPI = (
 ) =>
   request.post<DataResponse<TestCaseAiRegenerateItem[]>>({
     url: `${testCaseResultBaseUrl}/aiTestCase/functionPoints/extractSync`,
-    timeout: aiSyncTimeout(data.resultIds.length),
+    timeout: aiSyncTimeout((data.resultIds ?? data.itemRefs).length),
     data
   })
 
@@ -150,4 +152,35 @@ export const saveFunctionPointsAPI = (data: AiFunctionPointReviewParams) =>
   request.put<DataResponse<AiFunctionPoint[]>>({
     url: `${testCaseResultBaseUrl}/aiTestCase/functionPoints`,
     data
+  })
+
+/** Ordinary features use the server-selected PLAN/RESULT source; 8/9 keep their existing list. */
+export const getTestCaseSourceItemsAPI = (params: {
+  subjectId: string
+  feature: string
+  subFeature?: string
+  subsystem?: string
+}) =>
+  request.get<TestCaseFnItemListResponse>({
+    url: `${testCaseResultBaseUrl}/aiTestCase/items`,
+    needSubjectId: false,
+    params
+  })
+
+export const getFunctionPointSourceAPI = (target: TestCaseSourceTarget) =>
+  request.get<DataResponse<FunctionPointSourceSnapshot>>({
+    url: `${testCaseResultBaseUrl}/aiTestCase/functionPoints`,
+    params: { ...target, withSource: true }
+  })
+
+export const saveFunctionPointSourceAPI = (
+  data: TestCaseSourceTarget & {
+    expectedSourceVersion?: string
+    expectedIds: string[]
+    items: AiFunctionPoint[]
+  }
+) =>
+  request.put<DataResponse<FunctionPointSourceSnapshot>>({
+    url: `${testCaseResultBaseUrl}/aiTestCase/functionPoints`,
+    data: { ...data, withSource: true }
   })

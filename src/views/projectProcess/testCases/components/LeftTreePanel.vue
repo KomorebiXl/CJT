@@ -17,7 +17,8 @@ const emit = defineEmits<{
 
 const treeRef = useTemplateRef<TreeInstance>('treeRef')
 
-const isLeafRow = (row: TestCaseFnItemResult) => String(row.titleFlag) !== '1'
+const isLeafRow = (row: TestCaseFnItemResult) =>
+  String(row.titleFlag) !== '1' && !row.child?.length
 
 const findFirstLeaf = (
   rows: TestCaseFnItemResult[]
