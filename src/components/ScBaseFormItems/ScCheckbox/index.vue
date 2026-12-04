@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { ScCheckboxEmits, ScCheckboxOption, ScCheckboxProps } from './scCheckbox.ts'
+import type {
+  ScCheckboxEmits,
+  ScCheckboxOption,
+  ScCheckboxProps
+} from './scCheckbox.ts'
 import { getDictOptions } from '@/utils/dict.ts'
 import type { DictOption } from '@/types/system/dict'
 
@@ -36,11 +40,11 @@ const initCheckboxOptions = async () => {
     const dictData = await getDictOptions(props.dictField)
     if (dictData && dictData.length > 0) {
       checkboxOptions.value = formatterDictData(dictData)
-    } else {
-      // 使用options字段传入作为选项数据来源
-      checkboxOptions.value = props.checkboxOptions
+      return
     }
   }
+  // 没有字典或字典为空时，使用调用方传入的选项。
+  checkboxOptions.value = props.checkboxOptions
 }
 
 // 判断是否展示输入框
@@ -65,7 +69,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <el-checkbox-group v-model="checkboxValue" v-bind="$attrs" :disabled="disabled">
+  <el-checkbox-group
+    v-model="checkboxValue"
+    v-bind="$attrs"
+    :disabled="disabled"
+  >
     <el-checkbox
       v-for="(c, i) in checkboxOptions"
       :key="`${c.value}_${i}`"

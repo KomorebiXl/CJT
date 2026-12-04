@@ -3,6 +3,7 @@ import { StepGuide, type StepItems } from '../../components'
 import { useAllTestCasesDownload } from '../useAllTestCasesDownload'
 import { useAllTestCasesWorkflow } from '../useAllTestCasesWorkflow'
 import TestCaseVersionDialog from '../components/TestCaseVersionDialog.vue'
+import TestCaseDownloadDialog from '../components/TestCaseDownloadDialog.vue'
 import { useGenerateProcessRouterStore } from '@/store/modules/router-store'
 import { parseComponentPath } from '@/utils/routeQuery'
 import type { RouterData } from '@/router'
@@ -62,7 +63,7 @@ const steps = computed<StepItems>(() => [
   {
     title: '下载全部测试用例',
     desc: [
-      '选择下载详细版或常规版，将当前项目九特性的现有测试用例汇总为一个 Word 文档。',
+      '选择用例版本（常规/详细/精简）与下载内容（有内容/空白），将当前项目九特性的现有测试用例汇总下载。',
       '用户文档集、性能效率各自保留专用表格格式。'
     ],
     permission: 'acceptance:result:aiTestCase:download',
@@ -145,14 +146,12 @@ const handleRoutePage = async () => {
     <TestCaseVersionDialog
       v-model="generateDialogVisible"
       title="选择生成版本（全部特性）"
-      action="generate"
       :disabled="workflow.generationDisabled.value"
       @select="workflow.generate"
     />
-    <TestCaseVersionDialog
+    <TestCaseDownloadDialog
       v-model="downloadDialogVisible"
-      title="选择下载版本（全部特性）"
-      action="download"
+      title="下载全部测试用例"
       :disabled="downloadingAll"
       @select="handleDownloadAllTestCases"
     />

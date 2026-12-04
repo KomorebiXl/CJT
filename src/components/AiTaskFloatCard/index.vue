@@ -3,7 +3,10 @@
 import { Close, MagicStick } from '@element-plus/icons-vue'
 import { useAiTaskStore } from '@/store/modules/ai-task-store'
 import { usePermission } from '@/components/ScBaseComponents/ScResourcePage/hooks/usePermission.ts'
+import { useTestCaseDownload } from '@/hooks/useTestCaseDownload'
+import TestCaseDownloadDialog from '@/views/projectProcess/testCases/components/TestCaseDownloadDialog.vue'
 import FunctionPointFailuresDialog from './FunctionPointFailuresDialog.vue'
+import type { TestCaseDownloadOptions } from '@/types/projectProcess/testCases'
 
 const aiTaskStore = useAiTaskStore()
 const { hasPermission } = usePermission()
@@ -68,10 +71,59 @@ const handleStop = () => {
   void aiTaskStore.stop()
 }
 
+// ---- 下载用例文档（2026-12-04 契约）：项目与范围只取任务元数据，不被当前页面覆盖；版本可重选（初始=任务生成版本），选择不回写元数据 ----
+const {
+  downloading: caseDownloading,
+  clearDownloadError,
+  download
+} = useTestCaseDownload()
+const downloadVisible = ref(false)
+/** 任务元数据里的下载范围快照（项目/任务/范围唯一键与弹窗初始版本来源） */
+const downloadTaskParams = computed(
+  () => aiTaskStore.meta?.downloadParams ?? null
+)
+/** 任务生成版本只有 detail/simple，作为弹窗初始版本（可重选 compact 等） */
+const downloadVersion = computed(() =>
+  downloadTaskParams.value?.caseType === 'simple' ? 'simple' : 'detail'
+)
+/** 任务唯一键含范围字段：同项目同任务但范围被改写时也关闭旧下载弹窗 */
+const downloadTaskKey = computed(
+  () =>
+    `${aiTaskStore.meta?.subjectId ?? ''}|${aiTaskStore.meta?.taskId ?? ''}|${JSON.stringify(downloadTaskParams.value)}`
+)
+const openDownload = () => {
+  if (!downloadTaskParams.value || caseDownloading.value) return
+  clearDownloadError()
+  downloadVisible.value = true
+}
+const confirmDownload = (options: TestCaseDownloadOptions) => {
+  const meta = aiTaskStore.meta
+  const scope = downloadTaskParams.value
+  if (!meta || !scope) return
+  const scopeKey = JSON.stringify(scope)
+  void download(
+    {
+      scope,
+      fileName: meta.fileName,
+      // 项目/任务/范围任一变化都不再回写旧错误；已发出的旧请求仍可完成文件下载
+      isCurrent: () => {
+        const current = aiTaskStore.meta
+        return (
+          !!current?.downloadParams &&
+          current.taskId === meta.taskId &&
+          current.subjectId === meta.subjectId &&
+          JSON.stringify(current.downloadParams) === scopeKey
+        )
+      }
+    },
+    options
+  )
+}
+
 const canDownload = computed(
   () =>
     !isExtract.value &&
-    !!aiTaskStore.meta?.downloadParams &&
+    !!downloadTaskParams.value &&
     phase.value === 'done' &&
     (progress.value?.total ?? 0) > 0 &&
     hasPermission('acceptance:result:aiTestCase:download')
@@ -186,12 +238,12 @@ onMounted(() => {
         >
           重试
         </ScButton>
-        <!-- on-click 异步自动 loading（ScButton 封装点，替代手动 :loading） -->
+        <!-- 点击先选下载版本/内容（任务范围不可改），确认后走公共下载 hook -->
         <ScButton
           v-if="canDownload"
           size="small"
           type="primary"
-          :on-click="() => aiTaskStore.download()"
+          :on-click="openDownload"
         >
           下载用例文档
         </ScButton>
@@ -215,6 +267,14 @@ onMounted(() => {
   <FunctionPointFailuresDialog
     v-model="failuresVisible"
     v-bind="failureContext"
+  />
+  <TestCaseDownloadDialog
+    v-model="downloadVisible"
+    title="下载用例文档"
+    :default-version="downloadVersion"
+    :context-key="downloadTaskKey"
+    :disabled="caseDownloading"
+    @select="confirmDownload"
   />
 </template>
 

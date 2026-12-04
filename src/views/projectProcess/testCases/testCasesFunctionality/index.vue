@@ -1,18 +1,18 @@
-  <!--测试用例-功能性-->
+<!--测试用例-功能性-->
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 import { isHandledError } from '@/utils/request/handler/errorHandler'
 import type {
+  TestCaseDownloadOptions,
+  TestCaseDownloadScopeOption,
   TestCaseFnSystemData,
   TestCaseFnSystemSearchParams
 } from '@/types/projectProcess/testCases'
-import {
-  downloadAiTestCaseAPI,
-  getTestCaseFnSystemListAPI
-} from '@/api/projectProcess/testCases-api'
-import { downloadFile } from '@/utils/file'
+import { getTestCaseFnSystemListAPI } from '@/api/projectProcess/testCases-api'
 import { getProcessProjectDetail } from '@/utils/processProject'
 import { useScConfirm } from '@/hooks/useScConfirmDialog.ts'
+import { useTestCaseDownload } from '@/hooks/useTestCaseDownload'
+import { runTestCaseScopeDownload } from '@/utils/testCaseDownload'
 import { useAiTaskStore } from '@/store/modules/ai-task-store'
 import SystemDetails from './systemDetails.vue'
 import {
@@ -26,6 +26,7 @@ import {
   type GenerateMode
 } from '../useTestCaseGeneration'
 import TestCaseVersionDialog from '../components/TestCaseVersionDialog.vue'
+import TestCaseDownloadDialog from '../components/TestCaseDownloadDialog.vue'
 import type { ScResourcePageInstance } from '@/components/ScBaseComponents/ScResourcePage/types'
 import { PROCESS_PROJECT_ID_KEY } from '@/constant/globalVariables'
 import { sessionStorage } from '@/utils/storage'
@@ -118,61 +119,66 @@ const handleExtractFunctionPoints = async (
     )
   } catch (error) {
     if (!isHandledError(error)) {
-      ElMessage.error(error instanceof Error ? error.message : '提取任务提交失败')
+      ElMessage.error(
+        error instanceof Error ? error.message : '提取任务提交失败'
+      )
     }
   } finally {
     extractPending.value = false
   }
 }
 
-/** 外层「下载测试用例」：功能性全子系统整合为一个 Word 文档（按用例版本下载，默认详细版） */
-const downloading = ref(false)
-const handleDownloadTestCases = async (
-  caseType: 'detail' | 'simple' = 'detail'
-) => {
-  if (downloading.value) return
-  downloading.value = true
-  const subjectId = sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY)
-  try {
-    const detail = await getProcessProjectDetail()
-    if (!subjectId || !detail || String(detail.id) !== subjectId)
-      throw new Error('未获取到点击时的项目信息')
-    const response = await downloadAiTestCaseAPI({
-      subjectId: String(detail.id),
-      ...TEST_CASE_FN_SCOPE,
-      caseType
-    })
-    await downloadFile(
-      response,
-      `测试用例-${caseType === 'simple' ? '常规版-' : ''}${detail.code}.docx`
-    )
-  } catch (error) {
-    if (!isHandledError(error)) {
-      ElMessage.error('用例文档下载失败，请稍后重试')
-    }
-  } finally {
-    downloading.value = false
-  }
-}
+// ---- 2026-12-04 下载契约：功能性外层与「全部特性」统一走下载弹窗 + 公共 hook ----
+const { download } = useTestCaseDownload()
+/** 两个范围共用防重：确认开始 → 下载结束 全程持锁，预取期间同样拒绝重复确认 */
+const downloadBusy = ref(false)
+let downloadActive = true
+onBeforeUnmount(() => {
+  downloadActive = false
+})
 
-/** 与指引页共用九特性详细版能力，单功能性版本下载保持原范围。 */
+/** 功能性范围（全子系统整合）：项目点击时校验，版本/内容由弹窗选择。 */
+const confirmFunctionalityDownload = (options: TestCaseDownloadOptions) =>
+  runTestCaseScopeDownload({
+    isBusy: () => downloadBusy.value,
+    setBusy: value => {
+      downloadBusy.value = value
+    },
+    getProjectId: () => sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY),
+    getScopeFields: () => ({ ...TEST_CASE_FN_SCOPE }),
+    fetchProject: () => getProcessProjectDetail(),
+    isDisposed: () => !downloadActive,
+    buildFileName: detail => `测试用例-${detail.code}.docx`,
+    runDownload: context => download(context, options),
+    reportProjectError: () => ElMessage.error('未获取到点击时的项目信息')
+  })
+
+/** 与指引页共用九特性集中下载（scope=allFeatures 由参数层保证与过滤互斥）。 */
 const { downloadingAll, handleDownloadAllTestCases } = useAllTestCasesDownload()
 
-// ---- 2026-11-13 生成/下载入口整合：类型选择弹窗 ----
-const generateDialogVisible = ref(false)
 const downloadDialogVisible = ref(false)
+const downloadScopeOptions: TestCaseDownloadScopeOption[] = [
+  { label: '功能性（全部子系统）', value: 'functionality' },
+  { label: '全部特性（九特性）', value: 'all' }
+]
+const pickDownload = (options: TestCaseDownloadOptions, scopeKey: string) => {
+  if (downloadBusy.value || downloadingAll.value) return
+  if (scopeKey === 'all') {
+    // 九特性流程内部自带锁，这里用共享 downloadBusy 让两个范围互斥并同步禁用弹窗
+    downloadBusy.value = true
+    void handleDownloadAllTestCases(options).finally(() => {
+      downloadBusy.value = false
+    })
+    return
+  }
+  void confirmFunctionalityDownload(options)
+}
+
+// ---- 2026-11-13 生成入口整合：类型选择弹窗 ----
+const generateDialogVisible = ref(false)
 
 const pickGenerate = (caseType: CaseType) => {
   void generation.generate({ caseType, mode: 'increment' })
-}
-
-const pickDownload = (mode: 'detail' | 'simple' | 'all') => {
-  downloadDialogVisible.value = false
-  if (mode === 'all') {
-    void handleDownloadAllTestCases()
-    return
-  }
-  void handleDownloadTestCases(mode)
 }
 
 // 进入页面时接上本项目进行中的任务（刷新/换设备/他人发起均可恢复进度卡片）
@@ -232,13 +238,13 @@ const pageConfig: PageConfig<TestCaseFnSystemData> = {
         }
       },
       {
-        // 2026-11-13 整合：下载入口收敛为一个按钮，弹窗选择版本/范围
+        // 下载入口：弹窗选择范围、版本与内容（downloadBusy 覆盖两个范围全程防重）
         id: 'downloadTestCases',
         get name() {
-          return downloadingAll.value ? '正在生成文档…' : '下载用例'
+          return downloadBusy.value ? '正在生成文档…' : '下载用例'
         },
         get disabled() {
-          return downloading.value || downloadingAll.value
+          return downloadBusy.value
         },
         type: 'success',
         permission: 'acceptance:result:aiTestCase:download',
@@ -284,20 +290,18 @@ const pageConfig: PageConfig<TestCaseFnSystemData> = {
     <TestCaseVersionDialog
       v-model="generateDialogVisible"
       title="生成测试用例"
-      action="generate"
       :disabled="generation.disabled.value || extractPending"
       @select="pickGenerate"
     />
 
-    <!-- 下载范围/版本选择（2026-11-13 整合） -->
-    <TestCaseVersionDialog
+    <!-- 下载范围/版本/内容选择（2026-12-04 下载契约；downloadBusy 全程防重） -->
+    <TestCaseDownloadDialog
       v-model="downloadDialogVisible"
       title="下载用例文档"
-      action="download"
-      allow-all
-      :disabled="downloading || downloadingAll"
+      :scopes="downloadScopeOptions"
+      :context-key="JSON.stringify(TEST_CASE_FN_SCOPE)"
+      :disabled="downloadBusy"
       @select="pickDownload"
-      @all="pickDownload('all')"
     />
   </div>
 </template>

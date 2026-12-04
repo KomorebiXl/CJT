@@ -262,8 +262,24 @@ export type AiFunctionPointReviewParams = {
   items: AiFunctionPoint[]
 }
 
-/** 用例 Word 下载：九特性使用 scope=allFeatures；无 scope 保持旧单特性/旧范围契约。 */
-export type TestCaseAiDownloadParams = {
+/** 下载专用版本；compact 为模板精简版，不参与 AI 用例生成。 */
+export type TestCaseDownloadVersion = 'detail' | 'simple' | 'compact'
+
+/** blank 沿用旧打包精简副本的执行字段清空效果。 */
+export type TestCaseDownloadContent = 'content' | 'blank'
+
+export type TestCaseDownloadOptions = {
+  caseType: TestCaseDownloadVersion
+  contents: TestCaseDownloadContent[]
+}
+
+/** 下载弹窗表单数据：scope 为可选范围项（多范围入口），随 select 抛出，不进入请求参数 */
+export type TestCaseDownloadFormData = TestCaseDownloadOptions & {
+  scope?: string
+}
+
+/** 下载范围由入口提供，任务浮卡使用任务范围，不读取当前页面范围。 */
+export type TestCaseDownloadScope = {
   subjectId: string
   /** 九特性集中下载，须显式选择版本；不与单特性范围混用 */
   scope?: 'allFeatures'
@@ -272,6 +288,24 @@ export type TestCaseAiDownloadParams = {
   /** 子特性码（功能性固定 1；六个特性不传=整体特性导出） */
   subFeature?: string
   subsystem?: string
-  /** 用例版本（detail 详细-默认；simple 常规版，导出常规版落库记录） */
-  caseType?: 'detail' | 'simple'
+}
+
+/** 省略 exportMode 为原 Word；blank 单空白 Word；bundle 为有内容与空白 ZIP。 */
+export type TestCaseAiDownloadParams = TestCaseDownloadScope & {
+  caseType?: TestCaseDownloadVersion
+  exportMode?: 'blank' | 'bundle'
+}
+
+export type TestCaseDownloadContext = {
+  scope: TestCaseDownloadScope
+  /** 不含版本和内容状态的文件名主体；允许沿用带 .docx 的旧名称（版本标记由命名 helper 消重）。 */
+  fileName: string
+  /** 旧请求错误隔离守卫：项目/范围/任务已变化时返回 false，失败提示不回写给新状态。 */
+  isCurrent?: () => boolean
+}
+
+/** 下载弹窗可选范围项（如功能性外层的「功能性 / 全部特性」），value 随 select 一并抛出 */
+export type TestCaseDownloadScopeOption = {
+  label: string
+  value: string
 }

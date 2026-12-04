@@ -1,22 +1,23 @@
 <!--测试用例-左树导航 + 右侧 AI 扩写详情共享骨架（功能性里层与六个特性页共用）：
     本组件只负责范围编排（范围参数/批量任务按钮/数据获取），
+    下载与任务卡片元信息见 useTestCaseScopeDownload，平铺按钮见 useTestCaseFlatButtons，
     左树见 LeftTreePanel，右栏详情见 CaseDetailPanel，功能点评审见 FunctionPointPanel-->
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 import { isHandledError } from '@/utils/request/handler/errorHandler'
-import { Back } from '@element-plus/icons-vue'
 import type {
   TestCaseAiDocSetRecord,
   TestCaseFnItemResult
 } from '@/types/projectProcess/testCases'
 import {
-  downloadAiTestCaseAPI,
   getDocSetAPI,
   getTestCaseFnItemListAPI
 } from '@/api/projectProcess/testCases-api'
 import LeftTreePanel from './LeftTreePanel.vue'
 import CaseDetailPanel from './CaseDetailPanel.vue'
+import DocSetStepCard from './DocSetStepCard.vue'
 import TestCaseVersionDialog from './TestCaseVersionDialog.vue'
+import TestCaseDownloadDialog from './TestCaseDownloadDialog.vue'
 import {
   useTestCaseGeneration,
   isStandardFeature,
@@ -25,12 +26,13 @@ import {
 } from '../useTestCaseGeneration'
 import { PROCESS_PROJECT_ID_KEY } from '@/constant/globalVariables'
 import { sessionStorage } from '@/utils/storage'
-import { downloadFile } from '@/utils/file'
 import { getProcessProjectDetail } from '@/utils/processProject'
 import type { DynamicFileColumn } from '@/types/projectProcess/projectProcessCommon'
 import { useScConfirm } from '@/hooks/useScConfirmDialog.ts'
 import { OperateButtonGroup } from '../../components'
 import { useAiTaskStore } from '@/store/modules/ai-task-store'
+import { useTestCaseScopeDownload } from './useTestCaseScopeDownload'
+import { useTestCaseFlatButtons } from './useTestCaseFlatButtons'
 
 const props = withDefaults(
   defineProps<{
@@ -72,22 +74,6 @@ const isPerformance = computed(() => props.feature === '9')
 /** 范围名：子系统名（功能性）或特性名（六个特性），用于 Tag / 确认文案 / 文件命名 */
 const scopeName = computed(() => props.subsystem?.name ?? props.featureName)
 
-/** 右下角任务卡片元信息（scopeName 传空 = 来源不明恢复，范围按本页特性维度） */
-const makeTaskMeta = (
-  project: { id: number | string; code: string; name: string },
-  scope?: string
-) => ({
-  subjectId: String(project.id),
-  scopeLabel: `${project.name} · ${scope ?? '全部子系统'}`,
-  downloadParams: {
-    subjectId: String(project.id),
-    ...scopeParams.value
-  },
-  fileName: scope
-    ? `测试用例-${project.code}-${scope}.docx`
-    : `测试用例-${project.code}.docx`
-})
-
 // ---- 数据获取（树 + 动态文件列） ----
 const loading = ref(false)
 const treeRows = ref<TestCaseFnItemResult[]>([])
@@ -128,7 +114,7 @@ const fetchDocSetStep = async () => {
   }
 }
 
-// ---- 平铺按钮（提取/生成/重新生成/下载） ----
+// ---- 提取/生成/下载与任务卡片元信息 ----
 const getSubjectScope = async () => {
   const detail = await getProcessProjectDetail()
   if (!detail?.id) {
@@ -137,6 +123,18 @@ const getSubjectScope = async () => {
   }
   return detail
 }
+
+/** 下载弹窗与任务卡片元信息（普通特性/子特性/子系统与文档集、性能入口共用） */
+const {
+  dialogVisible: downloadDialogVisible,
+  downloading: downloadingCase,
+  makeTaskMeta,
+  openDownload,
+  confirmDownload: handleDownloadSelect
+} = useTestCaseScopeDownload({
+  scopeParams: () => scopeParams.value,
+  scopeName: () => scopeName.value
+})
 
 /** 当前范围提取：默认跳过未变化项；overwrite 强制重新提取。 */
 const extractPending = ref(false)
@@ -188,7 +186,9 @@ const handleExtractAll = async (mode: GenerateMode = 'increment') => {
     )
   } catch (error) {
     if (!isHandledError(error)) {
-      ElMessage.error(error instanceof Error ? error.message : '提取任务提交失败')
+      ElMessage.error(
+        error instanceof Error ? error.message : '提取任务提交失败'
+      )
     }
   } finally {
     extractPending.value = false
@@ -216,7 +216,9 @@ const handleGenerateDocSet = async () => {
     )
   } catch (error) {
     if (!isHandledError(error)) {
-      ElMessage.error(error instanceof Error ? error.message : '生成任务提交失败')
+      ElMessage.error(
+        error instanceof Error ? error.message : '生成任务提交失败'
+      )
     }
   }
 }
@@ -235,7 +237,6 @@ const generation = useTestCaseGeneration({
     (await detailPanelRef.value?.ensureSaved()) ?? false
 })
 const generateDialogVisible = ref(false)
-const downloadDialogVisible = ref(false)
 const generateMode = ref<GenerateMode>('increment')
 const openGenerate = (mode: GenerateMode) => {
   if (generation.disabled.value) return
@@ -245,158 +246,20 @@ const openGenerate = (mode: GenerateMode) => {
 const pickGenerate = (caseType: CaseType) => {
   void generation.generate({ caseType, mode: generateMode.value })
 }
-const openDownload = () => {
-  if (isDocSet.value || isPerformance.value) void handleDownloadWord('detail')
-  else downloadDialogVisible.value = true
-}
 
-const downloading = ref(false)
-const handleDownloadWord = async (caseType: CaseType) => {
-  if (downloading.value) return
-  downloading.value = true
-  const subjectId = sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY)
-  const downloadScope = { ...scopeParams.value }
-  const downloadScopeName = scopeName.value
-  try {
-    const detail = await getProcessProjectDetail()
-    if (!subjectId || !detail || String(detail.id) !== subjectId)
-      throw new Error('未获取到点击时的项目信息')
-    const response = await downloadAiTestCaseAPI({
-      subjectId,
-      ...downloadScope,
-      caseType
-    })
-    await downloadFile(
-      response,
-      `测试用例-${caseType === 'simple' ? '常规版-' : ''}${detail.code}-${downloadScopeName}.docx`
-    )
-  } catch (error) {
-    if (!isHandledError(error)) {
-      ElMessage.error('用例文档下载失败，请稍后重试')
-    }
-  } finally {
-    downloading.value = false
-  }
-}
-
-const FLAT_BUTTONS = computed(() => {
-  const list: Array<{
-    id: string
-    name: string
-    type: any
-    icon?: any
-    permission?: string
-  }> = []
-  if (props.showBack) {
-    list.push({ id: 'back', name: '返回', type: 'info', icon: Back })
-  }
-  if (isDocSet.value) {
-    // 用户文档集：整特性单表语义，仅单次步骤生成 + 下载
-    list.push(
-      {
-        id: 'generateDocSet',
-        name: '生成文档集用例',
-        type: 'primary',
-        permission: 'acceptance:result:aiTestCase:generate'
-      },
-      {
-        id: 'downloadWord',
-        name: '下载用例文档',
-        type: 'success',
-        permission: 'acceptance:result:aiTestCase:download'
-      }
-    )
-    return list
-  }
-  if (isPerformance.value) {
-    // 性能效率：纯规则提取（无生成步骤），仅下载
-    list.push({
-      id: 'downloadWord',
-      name: '下载用例文档',
-      type: 'success',
-      permission: 'acceptance:result:aiTestCase:download'
-    })
-    return list
-  }
-  list.push(
-    {
-      id: 'extractAll',
-      name: '提取功能点',
-      type: 'primary',
-      permission: 'acceptance:result:aiTestCase:generate'
-    },
-    {
-      id: 'reextractAll',
-      name: '重新提取功能点',
-      type: 'warning',
-      permission: 'acceptance:result:aiTestCase:generate'
-    },
-    {
-      id: 'generateAll',
-      name: '生成测试用例',
-      type: 'primary',
-      permission: 'acceptance:result:aiTestCase:generate'
-    },
-    {
-      id: 'regenerateAll',
-      name: '重新生成',
-      type: 'warning',
-      permission: 'acceptance:result:aiTestCase:generate'
-    },
-    {
-      id: 'downloadWord',
-      name: '下载用例文档',
-      type: 'success',
-      permission: 'acceptance:result:aiTestCase:download'
-    }
-  )
-  return list
+// 平铺按钮定义与任务进度映射抽至 useTestCaseFlatButtons（含下载防重）
+const { flatButtons } = useTestCaseFlatButtons({
+  showBack: () => props.showBack,
+  isDocSet: () => isDocSet.value,
+  isPerformance: () => isPerformance.value,
+  feature: () => props.feature,
+  subFeature: () => props.subFeature,
+  subsystemId: () => props.subsystem?.id,
+  extractPending: () => extractPending.value,
+  downloading: () => downloadingCase.value,
+  generationPending: () => generation.pending.value,
+  generationText: () => generation.buttonText.value
 })
-
-// 平铺按钮随任务状态更新：进行中对应按钮显示进度、其余操作按钮禁用，下载中防重复点击
-const flatButtons = computed(() =>
-  FLAT_BUTTONS.value.map(btn => {
-    const isAction = [
-      'extractAll',
-      'reextractAll',
-      'generateAll',
-      'regenerateAll',
-      'generateDocSet'
-    ].includes(btn.id)
-    if (
-      isAction &&
-      (extractPending.value ||
-        aiTaskStore.isBusy ||
-        generation.pending.value ||
-        aiTaskStore.progress?.cleanupPending)
-    ) {
-      const p = aiTaskStore.progress
-      const sameScope =
-        p?.subjectId === sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY) &&
-        p?.feature === props.feature &&
-        (p?.subFeature || '') === (props.subFeature || '') &&
-        (p?.subsystem || '') === (props.subsystem?.id || '')
-      const showTaskProgress =
-        aiTaskStore.isRunning &&
-        sameScope &&
-        ((btn.id === 'extractAll' && p?.taskType === 'extract') ||
-          (btn.id === 'generateDocSet' && p?.taskType !== 'extract'))
-      return {
-        ...btn,
-        name: showTaskProgress
-          ? `${p?.taskType === 'extract' ? '提取' : '生成'}中 ${p?.processed ?? 0}/${p?.total ?? 0}`
-          : btn.id === 'generateAll'
-            ? generation.buttonText.value
-            : btn.name,
-        disabled: true
-      }
-    }
-    if (btn.id === 'downloadWord' && downloading.value) {
-      return { ...btn, disabled: true }
-    }
-    return btn
-  })
-)
 
 const handleFlatClick = async (btnId: string) => {
   if (btnId === 'back') emit('back')
@@ -405,6 +268,7 @@ const handleFlatClick = async (btnId: string) => {
   if (btnId === 'generateAll') openGenerate('increment')
   if (btnId === 'regenerateAll') openGenerate('overwrite')
   if (btnId === 'generateDocSet') await handleGenerateDocSet()
+  // 文档集、性能效率同样先选版本/内容，不再绕过下载弹窗
   if (btnId === 'downloadWord') openDownload()
 }
 
@@ -442,18 +306,16 @@ onMounted(async () => {
       :title="
         generateMode === 'overwrite' ? '重新生成测试用例' : '生成测试用例'
       "
-      action="generate"
       :context-key="JSON.stringify(scopeParams)"
       :disabled="generation.disabled.value || extractPending"
       @select="pickGenerate"
     />
-    <TestCaseVersionDialog
+    <TestCaseDownloadDialog
       v-model="downloadDialogVisible"
       title="下载用例文档"
-      action="download"
       :context-key="JSON.stringify(scopeParams)"
-      :disabled="downloading"
-      @select="handleDownloadWord"
+      :disabled="downloadingCase"
+      @select="handleDownloadSelect"
     />
     <div class="details-header">
       <div class="header-buttons">
@@ -472,24 +334,7 @@ onMounted(async () => {
       />
       <div class="right-column">
         <!-- 用户文档集：整特性 AI 核查步骤（项目级一份，生成后此卡片直接可见） -->
-        <div v-if="isDocSet" class="docset-step-card">
-          <div class="step-card-header">
-            <span>AI 核查步骤（整特性一份，导出文档“步骤”列取此内容）</span>
-            <el-tag
-              v-if="docSetStep"
-              :type="docSetStep.status === 2 ? 'warning' : 'success'"
-              size="small"
-            >
-              {{ docSetStep.status === 2 ? '降级-固定步骤' : '已生成' }}
-            </el-tag>
-          </div>
-          <pre v-if="docSetStep?.step" class="step-card-body">{{
-            docSetStep.step
-          }}</pre>
-          <div v-else class="step-card-empty">
-            尚未生成，点击上方「生成文档集用例」基于测试对象文档与核查项清单扩写核查步骤
-          </div>
-        </div>
+        <DocSetStepCard v-if="isDocSet" :step="docSetStep" />
         <CaseDetailPanel
           ref="detailPanelRef"
           :row="currentRow"
@@ -538,7 +383,7 @@ onMounted(async () => {
   overflow: hidden;
 }
 
-/* 用户文档集右栏：步骤卡片（项目级一份）+ 行级详情纵向排布 */
+/* 用户文档集右栏：步骤卡片（DocSetStepCard）+ 行级详情纵向排布 */
 .right-column {
   flex: 1;
   min-width: 0;
@@ -547,53 +392,5 @@ onMounted(async () => {
   flex-direction: column;
   gap: 10px;
   overflow: hidden;
-}
-
-.docset-step-card {
-  flex-shrink: 0;
-  min-height: 0;
-  max-height: 40%;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 5px;
-  background-color: var(--card-bg, #fff);
-  padding: 10px 12px;
-  overflow: auto;
-}
-
-.step-card-header {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-
-.step-card-body {
-  margin: 0;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior-y: contain;
-  white-space: pre-wrap;
-  word-break: break-all;
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--el-text-color-regular);
-}
-
-.step-card-empty {
-  min-height: 0;
-  padding: 14px 0;
-  overflow: auto;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-  text-align: center;
 }
 </style>

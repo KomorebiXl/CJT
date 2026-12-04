@@ -109,7 +109,7 @@ export const getDocSetAPI = (subjectId: string) =>
     params: { subjectId }
   })
 
-/** 测试用例-AI 复杂版用例 Word 下载（caseType=simple 导出常规版记录） */
+/** 测试用例下载；compact/blank 为新契约，待服务端实现后接入业务入口。 */
 export const downloadAiTestCaseAPI = (params: TestCaseAiDownloadParams) =>
   request.download({
     needSubjectId: false,

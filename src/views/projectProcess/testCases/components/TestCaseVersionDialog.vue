@@ -6,12 +6,10 @@ const visible = defineModel<boolean>({ required: true })
 const props = withDefaults(
   defineProps<{
     title: string
-    action: 'generate' | 'download'
     disabled?: boolean
-    allowAll?: boolean
     contextKey?: string
   }>(),
-  { disabled: false, allowAll: false, contextKey: '' }
+  { disabled: false, contextKey: '' }
 )
 const route = useRoute()
 // 版本尚未选择时切换页面或范围，关闭旧选择框，避免把旧操作应用于新范围。
@@ -24,9 +22,9 @@ watch(
 )
 const emit = defineEmits<{
   select: [caseType: CaseType]
-  all: []
 }>()
 
+// 2026-12-04 下载入口迁移到 TestCaseDownloadDialog（版本+内容选择），本弹窗只负责生成版本。
 const select = (caseType: CaseType) => {
   if (props.disabled || !visible.value) return
   visible.value = false
@@ -43,7 +41,7 @@ const select = (caseType: CaseType) => {
     auto-height
   >
     <div class="version-options">
-      <p v-if="action === 'generate'" class="version-hint">
+      <p class="version-hint">
         两种版本均需先提取功能点。页面详情展示详细版，常规版生成后请下载查看。
       </p>
       <button
@@ -66,18 +64,6 @@ const select = (caseType: CaseType) => {
         <span class="version-title">常规版测试用例</span>
         <span class="version-description">
           一测试项一条用例，合并全部功能点，数据包含正用例与反用例。
-        </span>
-      </button>
-      <button
-        v-if="allowAll && action === 'download'"
-        type="button"
-        class="version-option"
-        :disabled="disabled"
-        @click="((visible = false), emit('all'))"
-      >
-        <span class="version-title">下载全部测试用例（九特性详细版）</span>
-        <span class="version-description">
-          九特性合并为一个 Word，用户文档集、性能效率保留专用表格格式。
         </span>
       </button>
     </div>

@@ -1,7 +1,6 @@
 import { ElMessage } from 'element-plus'
 import { isHandledError } from '@/utils/request/handler/errorHandler'
 import {
-  downloadAiTestCaseAPI,
   extractFunctionPointsAPI,
   generateAiTestCaseAPI,
   generateDocSetAPI,
@@ -10,13 +9,19 @@ import {
 } from '@/api/projectProcess/testCases-api'
 import type {
   TestCaseAiDocSetGenerateParams,
-  TestCaseAiDownloadParams,
   TestCaseAiGenerateParams,
   TestCaseAiTaskProgress
 } from '@/types/projectProcess/testCases'
-import { downloadFile } from '@/utils/file'
 import { localStorage } from '@/utils/storage'
 import { useUserStore } from '@/store/modules/user-store'
+import {
+  resolveAiTaskMeta,
+  type AiTaskLabelSnapshot,
+  type AiTaskMeta
+} from './ai-task-meta'
+
+// 任务元信息解析与类型在 ai-task-meta.ts（纯函数，便于契约测试）；旧引用路径继续可用。
+export type { AiTaskMeta } from './ai-task-meta'
 
 /** 轮询间隔（毫秒） */
 const POLL_INTERVAL = 2000
@@ -24,26 +29,9 @@ const POLL_INTERVAL = 2000
 /** 进度查询连续失败上限（约 10 秒），超过即停止轮询并提示 */
 const MAX_POLL_FAILURES = 5
 
-/** 范围信息不足时的兜底文案（快照不可信且无提交参数） */
-const INSUFFICIENT_SCOPE_LABEL = '任务范围信息不足，请回原范围选择版本下载'
-
-/** 任务元信息：刷新页面后据此恢复轮询与「下载用例文档」入口（存 sessionStorage） */
-export type AiTaskMeta = {
-  subjectId: string
-  taskId?: string
-  /** 范围说明，如「全部子系统」或子系统名 */
-  scopeLabel: string
-  /** 完成后下载用例文档所用参数（与本次生成范围一致） */
-  downloadParams: TestCaseAiDownloadParams | null
-  /** 下载文件名 */
-  fileName: string
-}
-
 /** 任务卡范围登记：发起/轮询保住真实范围时按 taskId 记一份，恢复兜底避免「项目+长ID」丑标签（2026-11-18 反馈2） */
-type TaskLabelEntry = {
+type TaskLabelEntry = AiTaskLabelSnapshot & {
   subjectId: string
-  scopeLabel: string
-  fileName?: string
   at: number
 }
 const TASK_LABEL_KEY = 'aiTaskLabels'
@@ -73,6 +61,13 @@ const readTaskLabel = (
   return entry && entry.subjectId === subjectId ? entry : null
 }
 
+/** 快照恢复用范围标签：解析函数只收纯数据，读取 localStorage 留在 store。 */
+const snapshotLabelOf = (
+  data: TestCaseAiTaskProgress,
+  subjectId: string
+): AiTaskLabelSnapshot | null =>
+  data.taskId ? readTaskLabel(data.taskId, subjectId) : null
+
 /** 终态已知晓登记：同用户+项目+taskId 的完成任务，关闭后切页/刷新不再弹出（2026-11-18 反馈2）；
  *  无 taskId 的旧快照不登记，避免把无 ID 任务永久去重 */
 const TASK_ACKED_KEY = 'aiTaskAcked'
@@ -96,100 +91,6 @@ const markTaskAcked = (subjectId: string, taskId?: string) => {
   localStorage.set(TASK_ACKED_KEY, Object.fromEntries(recent))
 }
 
-/** 恢复范围只信服务端任务快照；旧快照可以看进度，但不能猜测下载版本/范围。 */
-export const resolveAiTaskMeta = (
-  data: TestCaseAiTaskProgress,
-  subjectId: string,
-  displayMeta?: AiTaskMeta,
-  submitted?: TestCaseAiDownloadParams
-): AiTaskMeta => {
-  // 提取任务无版本语义：不提供下载参数，范围文案也不拼版本（2026-11-18 反馈2）
-  const isExtract = data.taskType === 'extract'
-  const trusted =
-    data.subjectId === subjectId &&
-    !!data.taskId &&
-    (data.scope === 'allFeatures' || !!data.feature) &&
-    (data.caseType === 'detail' || data.caseType === 'simple')
-  const downloadParams: TestCaseAiDownloadParams | null = isExtract
-    ? null
-    : trusted
-      ? {
-          subjectId,
-          ...(data.scope === 'allFeatures'
-            ? { scope: data.scope }
-            : { feature: data.feature as string }),
-          ...(data.subFeature ? { subFeature: data.subFeature } : {}),
-          ...(data.subsystem ? { subsystem: data.subsystem } : {}),
-          caseType: data.caseType as 'detail' | 'simple'
-        }
-      : (submitted ?? null)
-  const featureNames: Record<string, string> = {
-    '1': '功能性',
-    '2': '信息安全性',
-    '3': '兼容性',
-    '4': '可靠性',
-    '5': '易用性',
-    '6': '可移植性',
-    '7': '维护性',
-    '8': '用户文档集',
-    '9': '性能效率'
-  }
-  // 范围只取任务自身快照/提交参数，绝不用当前路由改写任务归属；
-  // 生成任务快照不可信（缺版本）时不拼版本文案，避免猜测下载范围
-  const scopeParams =
-    downloadParams ??
-    (isExtract && (data.feature || data.scope === 'allFeatures')
-      ? {
-          subjectId,
-          scope: data.scope,
-          feature: data.feature,
-          ...(data.subFeature ? { subFeature: data.subFeature } : {}),
-          ...(data.subsystem ? { subsystem: data.subsystem } : {})
-        }
-      : null)
-  const feature = scopeParams?.feature ?? ''
-  const scope =
-    scopeParams?.scope === 'allFeatures'
-      ? '全部特性'
-      : `${featureNames[feature] ?? `特性${feature}`}${scopeParams?.subFeature ? ` · 子特性${scopeParams.subFeature}` : ''}${scopeParams?.subsystem ? ` · 子系统${scopeParams.subsystem}` : ''}`
-  const version = downloadParams?.caseType === 'simple' ? '常规版' : '详细版'
-  const displayParams = displayMeta?.downloadParams
-  const scopeKeyOf = (params?: TestCaseAiDownloadParams | null) =>
-    `${params?.scope ?? ''}|${params?.feature ?? ''}|${params?.subFeature ?? ''}|${params?.subsystem ?? ''}`
-  const sameScope =
-    !!scopeParams &&
-    !!displayParams &&
-    displayParams.subjectId === subjectId &&
-    scopeKeyOf(scopeParams) === scopeKeyOf(displayParams)
-  // 只保留本次提交或同一任务的显示信息；恢复时绝不能用当前页面猜下载范围。
-  const keepDisplay =
-    sameScope &&
-    (!!submitted || (!!data.taskId && displayMeta?.taskId === data.taskId))
-  // 恢复兜底：按 taskId 找回发起时的真实范围文案，再退快照范围，最后才提示信息不足
-  const remembered = data.taskId ? readTaskLabel(data.taskId, subjectId) : null
-  const scopeLabel =
-    keepDisplay && displayMeta
-      ? displayMeta.scopeLabel
-      : (remembered?.scopeLabel ??
-        (scope
-          ? `${scope}${isExtract ? '' : ` · ${version}`}`
-          : INSUFFICIENT_SCOPE_LABEL))
-  const fileName =
-    keepDisplay && displayMeta
-      ? displayMeta.fileName
-      : (remembered?.fileName ??
-        (isExtract
-          ? `功能点提取-${scope}.docx`
-          : `测试用例-${subjectId}-${scope}-${version}.docx`))
-  return {
-    subjectId,
-    taskId: data.taskId,
-    scopeLabel,
-    downloadParams,
-    fileName
-  }
-}
-
 /**
  * AI 测试用例生成任务（全局单任务）：
  * 轮询脱离页面生命周期，切换菜单不中断；进度由右下角 AiTaskFloatCard 展示，不再锁屏。
@@ -205,7 +106,6 @@ export const useAiTaskStore = defineStore(
     const finishSeq = ref(0)
     /** 进度查询连续失败（后端重启/断网），任务可能仍在后台执行 */
     const lostConnection = ref(false)
-    const downloading = ref(false)
     const allFeaturesExtracted = ref<Record<string, boolean>>({})
     const syncExtractionState = (
       subjectId: string,
@@ -269,7 +169,13 @@ export const useAiTaskStore = defineStore(
           markFinished()
           return
         }
-        meta.value = resolveAiTaskMeta(data, subjectId, meta.value)
+        meta.value = resolveAiTaskMeta(
+          data,
+          subjectId,
+          meta.value,
+          undefined,
+          snapshotLabelOf(data, subjectId)
+        )
         rememberTaskLabel(meta.value)
         progress.value = data
         if (data.status === 'running') {
@@ -331,11 +237,19 @@ export const useAiTaskStore = defineStore(
         if (data.status === 'failed') {
           throw new Error(data.message || '任务启动失败')
         }
-        meta.value = resolveAiTaskMeta(data, params.subjectId, taskMeta, {
-          ...params,
-          ...('feature' in params || 'scope' in params ? {} : { feature: '8' }),
-          caseType: 'caseType' in params ? params.caseType : 'detail'
-        })
+        meta.value = resolveAiTaskMeta(
+          data,
+          params.subjectId,
+          taskMeta,
+          {
+            ...params,
+            ...('feature' in params || 'scope' in params
+              ? {}
+              : { feature: '8' }),
+            caseType: 'caseType' in params ? params.caseType : 'detail'
+          },
+          snapshotLabelOf(data, params.subjectId)
+        )
         rememberTaskLabel(meta.value)
         progress.value = data
         lostConnection.value = false
@@ -361,7 +275,9 @@ export const useAiTaskStore = defineStore(
       const targetId = subjectId ?? meta.value?.subjectId
       if (!targetId) return
       if (
-        (pollTimer !== undefined || isRunning.value || progress.value?.cleanupPending) &&
+        (pollTimer !== undefined ||
+          isRunning.value ||
+          progress.value?.cleanupPending) &&
         meta.value?.subjectId !== targetId
       ) {
         // 另一个项目仍在轮询时，只读取目标项目的提取资格，不替换活动任务。
@@ -393,7 +309,9 @@ export const useAiTaskStore = defineStore(
         meta.value = resolveAiTaskMeta(
           data,
           targetId,
-          meta.value ?? fallbackMeta
+          meta.value ?? fallbackMeta,
+          undefined,
+          snapshotLabelOf(data, targetId)
         )
         progress.value = data
         lostConnection.value = false
@@ -412,25 +330,7 @@ export const useAiTaskStore = defineStore(
       startPolling()
     }
 
-    const download = async () => {
-      if (!meta.value || downloading.value) return
-      if (!meta.value.downloadParams) {
-        ElMessage.warning('任务范围信息不足，请回原范围选择版本下载')
-        return
-      }
-      downloading.value = true
-      const { downloadParams, fileName } = meta.value
-      try {
-        const response = await downloadAiTestCaseAPI(downloadParams)
-        await downloadFile(response, fileName)
-      } catch (error) {
-        if (!isHandledError(error)) {
-          ElMessage.error('用例文档下载失败，请稍后重试')
-        }
-      } finally {
-        downloading.value = false
-      }
-    }
+    // 下载不再由 store 直发：AiTaskFloatCard 经弹窗选择版本/内容后走 useTestCaseDownload。
 
     /**
      * 停止进行中的任务（2026-11-13）：剩余项跳过、本批已生成记录作废；
@@ -457,7 +357,9 @@ export const useAiTaskStore = defineStore(
         else markFinished()
       } catch (error) {
         if (!isHandledError(error)) {
-          ElMessage.error(error instanceof Error ? error.message : '停止请求失败')
+          ElMessage.error(
+            error instanceof Error ? error.message : '停止请求失败'
+          )
         }
         if (request === lifecycle) startPolling()
       } finally {
@@ -487,7 +389,6 @@ export const useAiTaskStore = defineStore(
       cardVisible,
       finishSeq,
       lostConnection,
-      downloading,
       allFeaturesExtracted,
       isRunning,
       isBusy,
@@ -495,7 +396,6 @@ export const useAiTaskStore = defineStore(
       start,
       resume,
       retry,
-      download,
       stop,
       closeCard
     }
