@@ -147,7 +147,7 @@ onUnmounted(handleClosed)
         :disabled="tasks.submitting || tasks.checking"
         @click="handleOpen"
       >
-        重新查询
+        刷新状态
       </ScButton>
       <ScButton
         v-if="confirming"
