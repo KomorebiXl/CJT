@@ -554,7 +554,7 @@ const makeFlow = overrides => {
     runDownload: async context => {
       state.downloads.push(context)
       state.busyDuringDownload.push(state.busy)
-      return true
+      return { kind: 'download-triggered' }
     },
     reportProjectError: () => {
       state.reported += 1
@@ -576,9 +576,9 @@ test('编排：预取期间重复确认被拒绝，busy 从确认保持到下载
   })
   const first = runTestCaseScopeDownload(flow)
   const second = await runTestCaseScopeDownload(flow)
-  assert.equal(second, false, '重复确认直接拒绝')
+  assert.equal(second.kind, 'not-started', '重复确认直接拒绝')
   gate.resolve({ id: 'p1', code: 'CODE-A' })
-  assert.equal(await first, true)
+  assert.equal((await first).kind, 'download-triggered')
   assert.equal(state.downloads.length, 1, '只下载一次')
   assert.equal(state.busyDuringDownload[0], true, '下载阶段仍在锁内')
   assert.equal(state.busy, false, '结束后释放锁')
@@ -594,7 +594,7 @@ test('编排：预取后换项目静默放弃，null 结果不提示旧错误', 
   const pending = runTestCaseScopeDownload(flow)
   currentProject = 'p2'
   gate.resolve(null)
-  assert.equal(await pending, false)
+  assert.equal((await pending).kind, 'not-started')
   assert.equal(state.reported, 0, '不提示旧错误')
   assert.equal(state.downloads.length, 0)
   assert.equal(state.busy, false, '放弃后释放锁')
@@ -610,7 +610,7 @@ test('编排：预取后换范围静默放弃', async () => {
   const pending = runTestCaseScopeDownload(flow)
   fields = { feature: '3' }
   gate.resolve({ id: 'p1', code: 'CODE-A' })
-  assert.equal(await pending, false)
+  assert.equal((await pending).kind, 'not-started')
   assert.equal(state.reported, 0)
   assert.equal(state.downloads.length, 0)
 })
@@ -625,21 +625,24 @@ test('编排：预取后入口卸载静默放弃', async () => {
   const pending = runTestCaseScopeDownload(flow)
   disposed = true
   gate.resolve({ id: 'p1', code: 'CODE-A' })
-  assert.equal(await pending, false)
+  assert.equal((await pending).kind, 'not-started')
   assert.equal(state.reported, 0)
   assert.equal(state.downloads.length, 0)
 })
 
 test('编排：详情失败/项目不符时提示一次且不下载', async () => {
   const { state, flow } = makeFlow({ fetchProject: async () => null })
-  assert.equal(await runTestCaseScopeDownload(flow), false)
+  assert.equal((await runTestCaseScopeDownload(flow)).kind, 'not-started')
   assert.equal(state.reported, 1)
   assert.equal(state.downloads.length, 0)
 
   const mismatch = makeFlow({
     fetchProject: async () => ({ id: 'other', code: 'X' })
   })
-  assert.equal(await runTestCaseScopeDownload(mismatch.flow), false)
+  assert.equal(
+    (await runTestCaseScopeDownload(mismatch.flow)).kind,
+    'not-started'
+  )
   assert.equal(mismatch.state.reported, 1)
   assert.equal(mismatch.state.downloads.length, 0)
 })
@@ -649,7 +652,10 @@ test('编排：成功时下载上下文用确认时快照，isCurrent 跟踪实�
   const { state, flow } = makeFlow({
     getProjectId: () => currentProject
   })
-  assert.equal(await runTestCaseScopeDownload(flow), true)
+  assert.equal(
+    (await runTestCaseScopeDownload(flow)).kind,
+    'download-triggered'
+  )
   const context = state.downloads[0]
   assert.deepEqual(context.scope, {
     subjectId: 'p1',

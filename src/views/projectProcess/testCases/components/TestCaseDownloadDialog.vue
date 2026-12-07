@@ -62,6 +62,8 @@ watch(
 const valid = computed(() => isTestCaseDownloadSelectionValid(formData))
 const downloadHint = computed(() => {
   if (!valid.value) return '请至少勾选一种下载内容。'
+  if (formData.caseType === 'compact')
+    return '将提交后台生成，可切换页面；全局用例导出任务显示真实批次和领取入口。'
   return getTestCaseDownloadMode(formData) === 'bundle'
     ? '将下载 ZIP，内含所选版本的有内容、空白两份 Word。'
     : '将下载所选版本的单个 Word 文件。'
@@ -118,7 +120,7 @@ const confirm = () => {
           :disabled="disabled || !valid"
           :on-click="confirm"
         >
-          下载
+          {{ formData.caseType === 'compact' ? '提交后台生成' : '下载' }}
         </ScButton>
       </div>
     </template>

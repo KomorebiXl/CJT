@@ -3,7 +3,8 @@ import type {
   TestCaseDownloadContext,
   TestCaseDownloadOptions,
   TestCaseDownloadScope,
-  TestCaseDownloadVersion
+  TestCaseDownloadVersion,
+  TestCaseDownloadResult
 } from '@/types/projectProcess/testCases'
 
 export const testCaseDownloadVersionLabels: Record<
@@ -95,13 +96,14 @@ export const getTestCaseDownloadFileName = (
 export type TestCaseProjectSnapshot = {
   id: number | string
   code: string
+  name?: string
 } | null
 
 /**
  * 「确认 → 预取项目 → 下载」三入口共用编排（纯函数，便于契约测试验证异步编排）：
- * - busy 锁从确认开始保持到下载结束，重复确认直接拒绝（预取期间同样不可重开弹窗再确认）；
+ * - busy 从确认保持到同步下载或异步受理完成，重复确认直接拒绝；
  * - 预取后项目/范围/卸载状态已变化时静默放弃，不提示旧错误；
- *   旧请求已发出的仍可完成文件下载（快照保留），仅错误提示被隔离；
+ *   compact 受理后继续后台生成，入口守卫决定是否自动领取；旧版保留同步快照；
  * - 预取成功才构建下载上下文，文件名主体与失败提示由入口注入。
  */
 export const runTestCaseScopeDownload = async (flow: {
@@ -113,6 +115,7 @@ export const runTestCaseScopeDownload = async (flow: {
   getProjectId: () => string | null | undefined
   /** 范围字段（确认时读取一次；allFeatures 或单特性过滤字段） */
   getScopeFields: () => Omit<TestCaseDownloadScope, 'subjectId'>
+  getScopeLabel?: () => string
   /** 项目详情预取（入口注入，测试以 deferred mock 替换） */
   fetchProject: () => Promise<TestCaseProjectSnapshot>
   /** 入口是否已卸载/作废 */
@@ -120,14 +123,17 @@ export const runTestCaseScopeDownload = async (flow: {
   /** 预取校验通过后构建文件名主体 */
   buildFileName: (detail: { id: number | string; code: string }) => string
   /** 公共 hook 下载（含错误提示与文件落盘） */
-  runDownload: (context: TestCaseDownloadContext) => Promise<boolean>
+  runDownload: (
+    context: TestCaseDownloadContext
+  ) => Promise<TestCaseDownloadResult>
   /** 预取失败（无项目/详情不符）且状态未变化时的提示 */
   reportProjectError: () => void
-}): Promise<boolean> => {
-  if (flow.isBusy()) return false
+}): Promise<TestCaseDownloadResult> => {
+  if (flow.isBusy()) return { kind: 'not-started' }
   flow.setBusy(true)
   const subjectId = flow.getProjectId()
   const scopeFields = flow.getScopeFields()
+  const scopeLabel = flow.getScopeLabel?.()
   try {
     const detail = await flow.fetchProject()
     const changed = () =>
@@ -135,14 +141,19 @@ export const runTestCaseScopeDownload = async (flow: {
       flow.getProjectId() !== subjectId ||
       JSON.stringify(flow.getScopeFields()) !== JSON.stringify(scopeFields)
     // 预取期间已切换项目/范围或入口卸载：静默放弃，保持快照不提示旧错误
-    if (changed()) return false
+    if (changed()) return { kind: 'not-started' }
     if (!subjectId || !detail || String(detail.id) !== subjectId) {
       flow.reportProjectError()
-      return false
+      return { kind: 'not-started' }
     }
     return await flow.runDownload({
       scope: { subjectId, ...scopeFields },
       fileName: flow.buildFileName(detail),
+      display: {
+        projectName: detail.name,
+        projectCode: detail.code,
+        scopeLabel
+      },
       isCurrent: () => !changed()
     })
   } finally {

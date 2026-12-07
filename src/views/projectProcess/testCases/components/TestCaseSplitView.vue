@@ -133,7 +133,11 @@ const {
   confirmDownload: handleDownloadSelect
 } = useTestCaseScopeDownload({
   scopeParams: () => scopeParams.value,
-  scopeName: () => scopeName.value
+  scopeName: () => scopeName.value,
+  displayScopeName: () =>
+    props.subsystem
+      ? `${props.featureName} · ${props.subsystem.name}`
+      : props.featureName
 })
 
 /** 当前范围提取：默认跳过未变化项；overwrite 强制重新提取。 */

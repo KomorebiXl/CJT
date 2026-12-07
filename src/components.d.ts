@@ -70,6 +70,7 @@ declare module 'vue' {
     ElTree: typeof import('element-plus/es')['ElTree']
     ElTreeSelect: typeof import('element-plus/es')['ElTreeSelect']
     ElUpload: typeof import('element-plus/es')['ElUpload']
+    ExportTaskItem: typeof import('./components/TestCaseExportTasks/components/ExportTaskItem.vue')['default']
     FileList: typeof import('./components/FileReferenceInput/components/FileList.vue')['default']
     FileReferenceInput: typeof import('./components/FileReferenceInput/index.vue')['default']
     FunctionPointFailuresDialog: typeof import('./components/AiTaskFloatCard/FunctionPointFailuresDialog.vue')['default']
@@ -105,6 +106,8 @@ declare module 'vue' {
     ScTreeSelect: typeof import('./components/ScBaseFormItems/ScTreeSelect/index.vue')['default']
     ScUploadDragger: typeof import('./components/ScUploadDragger/index.vue')['default']
     SvgIcon: typeof import('./components/SvgIcon/index.vue')['default']
+    TestCaseExportTaskEntry: typeof import('./components/TestCaseExportTasks/TestCaseExportTaskEntry.vue')['default']
+    TestCaseExportTasks: typeof import('./components/TestCaseExportTasks/index.vue')['default']
   }
   export interface GlobalDirectives {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']
@@ -171,6 +174,7 @@ declare global {
   const ElTree: typeof import('element-plus/es')['ElTree']
   const ElTreeSelect: typeof import('element-plus/es')['ElTreeSelect']
   const ElUpload: typeof import('element-plus/es')['ElUpload']
+  const ExportTaskItem: typeof import('./components/TestCaseExportTasks/components/ExportTaskItem.vue')['default']
   const FileList: typeof import('./components/FileReferenceInput/components/FileList.vue')['default']
   const FileReferenceInput: typeof import('./components/FileReferenceInput/index.vue')['default']
   const FunctionPointFailuresDialog: typeof import('./components/AiTaskFloatCard/FunctionPointFailuresDialog.vue')['default']
@@ -206,4 +210,6 @@ declare global {
   const ScTreeSelect: typeof import('./components/ScBaseFormItems/ScTreeSelect/index.vue')['default']
   const ScUploadDragger: typeof import('./components/ScUploadDragger/index.vue')['default']
   const SvgIcon: typeof import('./components/SvgIcon/index.vue')['default']
+  const TestCaseExportTaskEntry: typeof import('./components/TestCaseExportTasks/TestCaseExportTaskEntry.vue')['default']
+  const TestCaseExportTasks: typeof import('./components/TestCaseExportTasks/index.vue')['default']
 }

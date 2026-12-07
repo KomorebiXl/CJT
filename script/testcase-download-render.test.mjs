@@ -83,7 +83,7 @@ test('hook：下载中防重，第二次确认直接拒绝且只发一次请求'
   const { hook } = makeHook()
   const gate = deferred()
   let calls = 0
-  states().api.downloadAiTestCaseAPI = () => {
+  states().api.submitTestCaseExport = () => {
     calls += 1
     return gate.promise
   }
@@ -93,12 +93,15 @@ test('hook：下载中防重，第二次确认直接拒绝且只发一次请求'
   }
   const options = { caseType: 'compact', contents: ['content', 'blank'] }
   const first = hook.download(context, options)
-  assert.equal(await hook.download(context, options), false)
-  gate.resolve(blobBody([1, 2, 3]))
-  assert.equal(await first, true)
+  assert.equal((await hook.download(context, options)).kind, 'not-started')
+  gate.resolve({ kind: 'task-accepted', taskId: '1'.repeat(32) })
+  assert.equal((await first).kind, 'task-accepted')
   assert.equal(calls, 1)
-  assert.equal(states().file.downloads.length, 1)
-  assert.match(states().file.downloads[0].name, /精简版-有内容及空白\.zip$/)
+  assert.equal(states().file.downloads.length, 0)
+  assert.equal(
+    states().messages[0].msg,
+    '已提交后台生成，可在用例导出任务中查看进度'
+  )
 })
 
 test('hook：任务旧参数不污染请求，白名单外字段全部剔除', async () => {
@@ -122,7 +125,7 @@ test('hook：任务旧参数不污染请求，白名单外字段全部剔除', a
     },
     { caseType: 'detail', contents: ['content'] }
   )
-  assert.equal(result, true)
+  assert.equal(result.kind, 'download-triggered')
   assert.deepEqual(captured, {
     subjectId: 'task-project',
     feature: '8',
@@ -134,12 +137,12 @@ test('hook：任务旧参数不污染请求，白名单外字段全部剔除', a
 test('hook：空 Blob 报错并提示，不落盘', async () => {
   const { hook } = makeHook()
   states().api.downloadAiTestCaseAPI = async () => ({ data: new Blob([]) })
-  assert.equal(
+  assert.deepEqual(
     await hook.download(
       { scope: { subjectId: 'p1', feature: '2' }, fileName: '测试用例.docx' },
       { caseType: 'detail', contents: ['content'] }
     ),
-    false
+    { kind: 'not-started' }
   )
   assert.equal(
     hook.downloadError.value,
@@ -161,12 +164,12 @@ test('hook：Blob JSON 业务错误提取 msg；已处理错误不重复提示',
       }
     }
   }
-  assert.equal(
+  assert.deepEqual(
     await hook.download(
       { scope: { subjectId: 'p1', feature: '2' }, fileName: 'x.docx' },
       { caseType: 'detail', contents: ['content'] }
     ),
-    false
+    { kind: 'not-started' }
   )
   assert.equal(hook.downloadError.value, '范围不存在')
   assert.equal(states().messages[0].msg, '范围不存在')
@@ -186,7 +189,7 @@ test('hook：isCurrent 失真时不回写错误，恢复正常后回写', async 
   states().api.downloadAiTestCaseAPI = async () => {
     throw new Error('网络中断')
   }
-  assert.equal(
+  assert.deepEqual(
     await hook.download(
       {
         scope: { subjectId: 'p1', feature: '2' },
@@ -195,7 +198,7 @@ test('hook：isCurrent 失真时不回写错误，恢复正常后回写', async 
       },
       { caseType: 'detail', contents: ['content'] }
     ),
-    false
+    { kind: 'not-started' }
   )
   assert.equal(hook.downloadError.value, '')
   assert.equal(states().messages.length, 0)
@@ -490,7 +493,7 @@ test('浮卡：页面项目B任务A，重选精简版双选只发任务A范围�
   const gate = deferred()
   let calls = 0
   let captured
-  states().api.downloadAiTestCaseAPI = params => {
+  states().api.submitTestCaseExport = params => {
     calls += 1
     captured = params
     return gate.promise
@@ -507,7 +510,7 @@ test('浮卡：页面项目B任务A，重选精简版双选只发任务A范围�
   dialogDownload.onClick()
   // 确认后弹窗关闭，重复点击 confirm 不再发请求
   dialogDownload.onClick()
-  gate.resolve(blobBody([1, 2, 3]))
+  gate.resolve({ kind: 'task-accepted', taskId: '1'.repeat(32) })
   await settle()
   assert.equal(calls, 1)
   assert.deepEqual(captured, {
@@ -516,10 +519,7 @@ test('浮卡：页面项目B任务A，重选精简版双选只发任务A范围�
     caseType: 'compact',
     exportMode: 'bundle'
   })
-  assert.equal(
-    states().file.downloads[0].name,
-    '测试用例-CODE-精简版-有内容及空白.zip'
-  )
+  assert.equal(states().file.downloads.length, 0)
   assert.deepEqual(store.meta, before, '任务元数据不被下载选择污染')
 })
 
@@ -536,12 +536,12 @@ test('浮卡：同项目同任务但范围变化时关闭旧下载弹窗', async
   assert.equal(dialogProps.modelValue, false, '范围变化关闭旧弹窗')
 })
 
-test('浮卡：下载中范围变化，旧请求仍按快照完成文件且不提示旧错误', async () => {
+test('浮卡：旧版下载中范围变化，旧请求仍按快照完成文件且不提示旧错误', async () => {
   const gate = deferred()
   states().api.downloadAiTestCaseAPI = () => gate.promise
   const { store } = await mountCard()
   const form = await openCardDownload()
-  form.modelValue.caseType = 'compact'
+  form.modelValue.caseType = 'detail'
   form.modelValue.contents = ['content']
   await vue.nextTick()
   primaryButtons().at(-1).onClick()
@@ -552,7 +552,7 @@ test('浮卡：下载中范围变化，旧请求仍按快照完成文件且不�
   gate.resolve(blobBody([1, 2, 3]))
   await settle()
   // 文件按确认时快照命名完成下载（切换不中断旧请求）
-  assert.equal(states().file.downloads[0].name, '测试用例-CODE-精简版.docx')
+  assert.equal(states().file.downloads[0].name, '测试用例-CODE-详细版.docx')
   assert.equal(states().messages.length, 0)
 
   // 失败响应：范围已变化，不回写旧错误、不重复提示

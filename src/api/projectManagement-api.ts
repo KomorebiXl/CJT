@@ -16,8 +16,12 @@ export const getProjectManagementList = (
   })
 }
 
-export const getProjectManagementDetailAPI = (id: number | string) =>
+export const getProjectManagementDetailAPI = (
+  id: number | string,
+  options: { needSubjectId?: boolean; silentError?: boolean } = {}
+) =>
   request.get<DataResponse<ProjectManagementData>>({
+    ...options,
     url: `${subjectBaseUrl}/${id}`
   })
 

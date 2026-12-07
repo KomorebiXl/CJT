@@ -89,7 +89,9 @@ const handleAvatarError = (e: Event) => {
       >
         <el-icon :size="14"><FolderOpened /></el-icon>
         <span class="process-project-name">
-          {{ scopeStore.processProject.code }}-{{ scopeStore.processProject.name }}
+          {{ scopeStore.processProject.code }}-{{
+            scopeStore.processProject.name
+          }}
         </span>
       </div>
       <el-breadcrumb separator="›" class="header-breadcrumb">
@@ -116,6 +118,7 @@ const handleAvatarError = (e: Event) => {
           <CircleClose />
         </el-icon>
       </button>
+      <TestCaseExportTaskEntry />
       <button
         class="icon-btn"
         :title="layoutStore.isFullscreen ? '退出全屏' : '进入全屏'"

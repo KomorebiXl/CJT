@@ -298,6 +298,7 @@ export type TestCaseAiDownloadParams = TestCaseDownloadScope & {
 
 export type TestCaseDownloadContext = {
   scope: TestCaseDownloadScope
+  display?: TestCaseExportDisplay
   /** 不含版本和内容状态的文件名主体；允许沿用带 .docx 的旧名称（版本标记由命名 helper 消重）。 */
   fileName: string
   /** 旧请求错误隔离守卫：项目/范围/任务已变化时返回 false，失败提示不回写给新状态。 */
@@ -308,4 +309,58 @@ export type TestCaseDownloadContext = {
 export type TestCaseDownloadScopeOption = {
   label: string
   value: string
+}
+
+export type TestCaseExportRequest = TestCaseDownloadScope & {
+  caseType: 'compact'
+  exportMode: 'content' | 'blank' | 'bundle'
+}
+
+export type TestCaseDownloadResult =
+  | { kind: 'task-accepted'; taskId: string }
+  | { kind: 'download-triggered' }
+  | { kind: 'not-started' }
+
+export type TestCaseExportTask = TestCaseExportRequest & {
+  taskId: string
+  status: 'queued' | 'running' | 'ready' | 'failed' | 'expired'
+  phase: string
+  completedBatches: number
+  reusedRows: number
+  pendingRows: number
+  incompleteRows: number
+  fileName: string
+  contentType: string
+  createdAt: number
+  startedAt: number
+  updatedAt: number
+  sourceReadAt: number
+  sourceFingerprint: string
+  expiresAt: number
+  message: string
+  downloadReady: boolean
+}
+
+export type TestCaseExportEntry = {
+  key: string
+  request: TestCaseExportRequest
+  label: string
+  task: TestCaseExportTask | null
+  known: boolean
+  checking: boolean
+  submitting: boolean
+  downloading: boolean
+  queryError: string
+  downloadError: string
+  downloadTriggered: boolean
+  submissionPending: boolean
+  previousTaskId?: string
+  display?: TestCaseExportDisplay
+}
+
+/** Display-only snapshot, never an export identity or authority. */
+export type TestCaseExportDisplay = {
+  projectName?: string
+  projectCode?: string
+  scopeLabel?: string
 }

@@ -36,6 +36,10 @@ const esbuild = resolvePkg('esbuild')
 
 // ---- stub 源码（经 globalThis.__testCase* 与用例共享，thread-safe：主线程加载） ----
 export const STUB_FILES = {
+  'stub-export-store.mjs': `export const useTestCaseExportTaskStore=()=>({submit:async(request,label,guard)=> {
+    const state=globalThis.__testCaseApi;
+    return state.submitTestCaseExport(request,label,guard);
+  }})`,
   'stub-element-plus.mjs': `export const ElMessage = new Proxy({}, {
   get: (_t, type) => msg => {
     const log = (globalThis.__testCase ??= {})
@@ -114,6 +118,7 @@ const STUB_SPECIFIERS = {
   'element-plus': 'stub-element-plus.mjs',
   'vue-router': 'stub-vue-router.mjs',
   '@/api/projectProcess/testCases-api': 'stub-api.mjs',
+  '@/store/modules/test-case-export-task-store': 'stub-export-store.mjs',
   '@/utils/file': 'stub-file.mjs',
   '@/utils/request/handler/errorHandler': 'stub-handler.mjs',
   '@/utils/storage': 'stub-storage.mjs',
@@ -595,6 +600,10 @@ export const resetStubState = () => {
   if (file) file.downloads = []
   const api = globalThis.__testCaseApi
   if (api) {
+    api.submitTestCaseExport = async () => ({
+      kind: 'task-accepted',
+      taskId: '1'.repeat(32)
+    })
     api.downloadAiTestCaseAPI = async () => {
       throw new Error('downloadAiTestCaseAPI 未设置')
     }

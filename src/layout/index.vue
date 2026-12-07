@@ -18,6 +18,7 @@ const layoutStore = useLayoutStore()
       <AppMain />
     </div>
     <AiTaskFloatCard />
+    <TestCaseExportTasks />
   </div>
 </template>
 

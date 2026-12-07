@@ -22,6 +22,7 @@ type TestCaseScopeParams = {
 export const useTestCaseScopeDownload = (options: {
   scopeParams: () => TestCaseScopeParams
   scopeName: () => string
+  displayScopeName?: () => string
 }) => {
   const dialogVisible = ref(false)
   const downloading = ref(false)
@@ -61,6 +62,7 @@ export const useTestCaseScopeDownload = (options: {
       },
       getProjectId: () => sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY),
       getScopeFields: () => ({ ...options.scopeParams() }),
+      getScopeLabel: () => options.displayScopeName?.() ?? options.scopeName(),
       fetchProject: () => getProcessProjectDetail(),
       isDisposed: () => disposed,
       buildFileName: detail =>
