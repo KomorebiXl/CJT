@@ -1,201 +1,180 @@
 <script setup lang="ts">
-import { exportExecutionRecordAPI } from '@/api/projectProcess/initialTest-api.ts'
 import { getProcessProjectDetail } from '@/utils/processProject'
-import { downloadFile } from '@/utils/file.ts'
-import { safeRequest } from '@/utils/safeRequest.ts'
-import { ScMessage } from '@/utils/ElUtils'
+import { useExecutionRecordTaskStore } from '@/store/modules/execution-record-task-store'
 import { WarningFilled } from '@element-plus/icons-vue'
 
 defineOptions({ name: 'GenerateExecutionRecordDialog' })
-
 const visible = defineModel<boolean>({ required: true })
+const tasks = useExecutionRecordTaskStore()
+const route = useRoute()
+const countdown = ref(5)
+const confirmAgain = ref(false)
+const opening = ref(false)
+const openError = ref('')
+let timer: ReturnType<typeof setInterval> | undefined
+let lifecycle = 0
 
-/** 确认按钮读秒时长（秒），倒计时结束前禁止生成 */
-const COUNTDOWN_SECONDS = 5
-const countdown = ref(COUNTDOWN_SECONDS)
-
-type Stage = 'confirm' | 'loading' | 'done'
-const stage = ref<Stage>('confirm')
-const progress = ref(0)
-const loading = ref(false)
-
-let countdownTimer: ReturnType<typeof setInterval> | null = null
-let progressTimer: ReturnType<typeof setInterval> | null = null
-let closeTimer: ReturnType<typeof setTimeout> | null = null
-
-const clearTimers = () => {
-  if (countdownTimer) {
-    clearInterval(countdownTimer)
-    countdownTimer = null
-  }
-  if (progressTimer) {
-    clearInterval(progressTimer)
-    progressTimer = null
-  }
-  if (closeTimer) {
-    clearTimeout(closeTimer)
-    closeTimer = null
-  }
+const confirming = computed(() => !tasks.task || confirmAgain.value)
+const canStart = computed(
+  () =>
+    tasks.known &&
+    !tasks.active &&
+    !tasks.submitting &&
+    !tasks.downloading &&
+    !openError.value &&
+    !tasks.checking &&
+    !opening.value &&
+    countdown.value === 0
+)
+const clearCountdown = () => {
+  if (timer !== undefined) clearInterval(timer)
+  timer = undefined
 }
-
-const resetState = () => {
-  stage.value = 'confirm'
-  progress.value = 0
-  countdown.value = COUNTDOWN_SECONDS
-}
-
-const startCountdown = () => {
-  countdown.value = COUNTDOWN_SECONDS
-  countdownTimer = setInterval(() => {
+const beginCountdown = () => {
+  clearCountdown()
+  countdown.value = 5
+  timer = setInterval(() => {
     countdown.value--
-    if (countdown.value <= 0) {
-      clearInterval(countdownTimer!)
-      countdownTimer = null
-    }
+    if (countdown.value <= 0) clearCountdown()
   }, 1000)
 }
-
-const stopProgress = () => {
-  if (progressTimer) {
-    clearInterval(progressTimer)
-    progressTimer = null
-  }
-}
-
-/** 启动假进度：快速推到 85%，剩余留给请求完成时跳满 */
-const startFakeProgress = () => {
-  progress.value = 0
-  progressTimer = setInterval(() => {
-    if (progress.value < 85) {
-      const step = Math.max(1, (85 - progress.value) * 0.08)
-      progress.value = Math.min(85, progress.value + step)
-    }
-  }, 200)
-}
-
-const finishProgress = () => {
-  stopProgress()
-  progress.value = 100
-}
-
-const handleClose = () => {
+const close = () => {
+  lifecycle++
+  clearCountdown()
+  tasks.detach()
   visible.value = false
 }
-
-const delayedClose = (delay: number) => {
-  closeTimer = setTimeout(() => handleClose(), delay)
-}
-
-const handleConfirm = async () => {
-  const detail = await getProcessProjectDetail()
-  if (!detail) return
-
-  loading.value = true
-  stage.value = 'loading'
-  startFakeProgress()
-
-  const [err, res] = await safeRequest(exportExecutionRecordAPI(), {
-    message: '获取文件失败！'
-  })
-
-  finishProgress()
-  loading.value = false
-
-  if (err || !res) {
-    delayedClose(600)
-    return
+const handleOpen = async () => {
+  tasks.prepare()
+  const ticket = ++lifecycle
+  confirmAgain.value = false
+  openError.value = ''
+  opening.value = true
+  beginCountdown()
+  try {
+    const detail = await getProcessProjectDetail()
+    if (ticket !== lifecycle || !visible.value) return
+    if (!detail) {
+      openError.value = '无法获取当前项目，请重新查询'
+      return
+    }
+    await tasks.observe(String(detail.id))
+  } catch {
+    if (ticket === lifecycle) openError.value = '无法恢复任务状态，请重新查询'
+  } finally {
+    if (ticket === lifecycle) opening.value = false
   }
-
-  await downloadFile(res, `${detail.code}-${detail.name}-执行记录表-首轮`)
-  ScMessage.success('文件已生成；如有未补全项，请查看 ZIP 中的生成说明.txt。')
-  stage.value = 'done'
-  delayedClose(800)
 }
-
-const handleOpen = () => {
-  clearTimers()
-  resetState()
-  startCountdown()
+const handleConfirm = async () => {
+  if (!canStart.value) return
+  await tasks.start()
+  if (tasks.active || tasks.task?.status === 'ready') confirmAgain.value = false
 }
-
+const regenerate = () => {
+  confirmAgain.value = true
+  beginCountdown()
+}
 const handleClosed = () => {
-  clearTimers()
-  resetState()
+  lifecycle++
+  clearCountdown()
+  tasks.detach()
 }
-
-onUnmounted(() => {
-  clearTimers()
-})
-
-const progressStatus = computed(() =>
-  stage.value === 'done' ? 'success' : undefined
-)
+watch(() => route.fullPath, close)
+onUnmounted(handleClosed)
 </script>
 
 <template>
   <ScDialog
     v-model="visible"
-    title="操作确认"
-    dialog-width="440px"
+    title="生成执行记录表"
+    dialog-width="520px"
     auto-height
     :close-on-click-modal="false"
-    :close-on-press-escape="!loading"
-    :show-close="!loading"
     align-center
     @open="handleOpen"
+    @cancel="handleClosed"
     @closed="handleClosed"
   >
-    <div v-if="stage === 'confirm'" class="confirm-body">
-      <div class="warn-icon">
-        <el-icon :size="28"><WarningFilled /></el-icon>
-      </div>
-      <div class="confirm-content">
-        <p class="confirm-title">请阅读以下内容</p>
-        <p class="confirm-desc">
-          生成执行记录表将清空原有的记录表数据，是否继续？
+    <div v-if="opening || tasks.checking" class="status-body">
+      正在查询当前项目的生成任务…
+    </div>
+    <div v-else-if="confirming" class="confirm-body">
+      <el-icon :size="28" class="warn-icon"><WarningFilled /></el-icon>
+      <div>
+        <p class="confirm-title">
+          生成执行记录表将清空并重建原有记录表数据，是否继续？
         </p>
-        <p class="confirm-desc confirm-desc--extra">
-          功能性至维护性（1～7）的有效测试项将由 AI 补全「前提条件」和「测试步骤」。
-          合并项目依据用例名称与说明/预期结果；分列项目还会使用当前项目启用的需求来源。
-          无有效依据的测试项将跳过，未完成项会列入 ZIP 中的生成说明.txt。耗时较长，请耐心等待。
+        <p class="hint">
+          功能性至维护性（1～7）的有效测试项将由 AI 补全前提条件和测试步骤。
+          合并项目使用用例名称与说明／预期结果，分列项目还使用已启用的需求来源。
+          无依据及未完成项会列入 ZIP 中的生成说明.txt。
+        </p>
+        <p class="hint">
+          大项目可能耗时较长。任务启动后可关闭弹窗，稍后重新打开查看进度并下载。
         </p>
       </div>
     </div>
-    <div v-else class="progress-body">
-      <p class="progress-label">
-        {{
-          stage === 'done'
-            ? '文件生成完成'
-            : '正在生成执行记录表（AI 正在填写前提条件与测试步骤），请稍候...'
-        }}
-      </p>
-      <el-progress
-        :percentage="Math.round(progress)"
-        :status="progressStatus"
-        :stroke-width="10"
-        striped
-        :striped-flow="stage === 'loading'"
-        :duration="8"
-      />
-      <p class="progress-tip">
-        {{ stage === 'done' ? '文件已开始下载，请留意 ZIP 中的生成说明' : '请勿关闭页面' }}
-      </p>
+    <div v-else-if="tasks.task" class="status-body" aria-live="polite">
+      <p class="status-title">{{ tasks.task.phase }}</p>
+      <template v-if="tasks.active">
+        <p>已处理 {{ tasks.task.completedBatches }} 批 AI 请求</p>
+        <p class="hint">正在后台生成，可关闭弹窗，稍后重新打开查看。</p>
+      </template>
+      <template v-else-if="tasks.task.status === 'ready'">
+        <p>{{ tasks.task.fileName }}</p>
+        <p class="hint">
+          {{
+            tasks.downloadTriggered
+              ? '已触发浏览器下载，请查看下载记录；也可以再次下载。'
+              : '文件已就绪，可以下载。'
+          }}
+          文件保留 24 小时，请留意 ZIP 中的生成说明.txt。
+        </p>
+      </template>
+      <p v-else class="error-text">{{ tasks.task.message }}</p>
+      <p class="task-id">任务编号：{{ tasks.task.taskId }}</p>
     </div>
-
+    <p v-if="openError || tasks.queryError" class="error-text" role="alert">
+      {{ openError || tasks.queryError }}
+    </p>
+    <p v-if="tasks.downloadError" class="error-text" role="alert">
+      {{ tasks.downloadError }}；请重新查询状态，文件仍有效时可直接重试下载。
+    </p>
     <template #footer>
-      <div v-if="stage === 'confirm'" class="dialog-footer">
-        <ScButton type="warning" :disabled="loading" @click="handleClose">
-          取消
+      <ScButton @click="close">关闭</ScButton>
+      <ScButton
+        v-if="!opening"
+        :disabled="tasks.submitting || tasks.checking"
+        @click="handleOpen"
+      >
+        重新查询
+      </ScButton>
+      <ScButton
+        v-if="confirming"
+        type="primary"
+        :disabled="!canStart"
+        @click="handleConfirm"
+      >
+        确定生成<span v-if="countdown > 0">（{{ countdown }}s）</span>
+      </ScButton>
+      <template v-else>
+        <ScButton
+          v-if="tasks.task?.status === 'ready' && tasks.task.downloadReady"
+          type="primary"
+          :disabled="tasks.downloading"
+          @click="tasks.download"
+        >
+          下载 ZIP
         </ScButton>
         <ScButton
-          type="primary"
-          :disabled="countdown > 0"
-          :loading="loading"
-          @click="handleConfirm"
+          v-if="tasks.known && !tasks.active"
+          :disabled="tasks.downloading"
+          type="warning"
+          @click="regenerate"
         >
-          {{ countdown > 0 ? `确定（${countdown}s）` : '确定' }}
+          重新生成
         </ScButton>
-      </div>
+      </template>
     </template>
   </ScDialog>
 </template>
@@ -203,62 +182,30 @@ const progressStatus = computed(() =>
 <style lang="scss" scoped>
 .confirm-body {
   display: flex;
-  gap: 14px;
   align-items: flex-start;
-  padding: 4px 0 8px;
-
-  .warn-icon {
-    flex-shrink: 0;
-    color: var(--el-color-warning);
-    margin-top: 2px;
-  }
-
-  .confirm-content {
-    flex: 1;
-  }
-
-  .confirm-title {
-    margin: 0 0 6px;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-    line-height: 1.4;
-  }
-
-  .confirm-desc {
-    margin: 0;
-    font-size: 14px;
-    color: var(--el-text-color-regular);
-    line-height: 1.7;
-
-    &--extra {
-      margin-top: 4px;
-      font-size: 13px;
-      color: var(--el-text-color-secondary);
-    }
-  }
+  gap: 12px;
 }
-
-.progress-body {
-  padding: 8px 0 4px;
-  text-align: center;
-
-  .progress-label {
-    margin: 0 0 16px;
-    font-size: 14px;
-    color: var(--el-text-color-primary);
-  }
-
-  .progress-tip {
-    margin: 10px 0 0;
-    font-size: 12px;
-    color: var(--el-text-color-placeholder);
-  }
+.warn-icon {
+  flex-shrink: 0;
+  color: var(--el-color-warning);
 }
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
+.confirm-title,
+.status-title {
+  margin-top: 0;
+  font-weight: 600;
+}
+.status-body {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.hint,
+.task-id {
+  color: var(--el-text-color-secondary);
+  line-height: 1.7;
+  font-size: 13px;
+}
+.error-text {
+  color: var(--el-color-danger);
+  overflow-wrap: anywhere;
 }
 </style>

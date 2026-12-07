@@ -213,3 +213,16 @@ export type InitialTestFeatureFormData = {
   /** 时间特性分析表数据（性能效率；详情字段 timeAnalysisList 回填至此） */
   assetAcceptanceTimeAnalysisList: Array<InitialTestTimeAnalysisRow>
 } & Record<string, unknown>
+/** 首轮执行记录后台导出任务；ready 只表示服务端文件已就绪。 */
+export interface ExecutionRecordExportTask {
+  taskId: string
+  subjectId: string
+  status: 'queued' | 'running' | 'ready' | 'failed' | 'expired'
+  phase: string
+  completedBatches: number
+  message: string
+  fileName: string
+  createdAt: number
+  expiresAt: number
+  downloadReady: boolean
+}

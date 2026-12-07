@@ -1,5 +1,6 @@
 import request from '@/utils/request'
 import type {
+  ExecutionRecordExportTask,
   InitialTestFeatureListResponse,
   InitialTestFeatureSearchParams,
   InitialTestRebuildSerialParams,
@@ -20,16 +21,56 @@ export const getInitialTestStatisticsAPI = () =>
     url: `${acceptanceResultBaseUrl}/count`
   })
 
-/** 生成并下载执行记录表（后端 @RequestBody 契约，声明 JSON 头走 download 的 JSON 编码分支）；
- *  2026-11-18 起 AI 补全前提条件/测试步骤，耗时变长，单独放宽超时（全局 100s 不够） */
-export const exportExecutionRecordAPI = () =>
-  request.download({
-    url: `${planBaseUrl}/resultBatchExportSoftWare`,
-    method: 'POST',
-    params: {},
-    headers: { 'Content-Type': 'application/json' },
+const executionRecordTasksUrl = `${planBaseUrl}/executionRecord/tasks`
+
+export const startExecutionRecordTaskAPI = (subjectId: string) =>
+  request.post<DataResponse<ExecutionRecordExportTask>>({
+    url: executionRecordTasksUrl,
+    data: { subjectId },
+    needSubjectId: false,
+    timeout: 15000,
+    silentError: true
+  })
+
+export const getCurrentExecutionRecordTaskAPI = (subjectId: string) =>
+  request.get<DataResponse<ExecutionRecordExportTask | null>>({
+    url: `${executionRecordTasksUrl}/current`,
+    params: { subjectId },
+    needSubjectId: false,
+    timeout: 15000,
+    silentError: true
+  })
+
+export const getExecutionRecordTaskAPI = (subjectId: string, taskId: string) =>
+  request.get<DataResponse<ExecutionRecordExportTask>>({
+    url: `${executionRecordTasksUrl}/${encodeURIComponent(taskId)}`,
+    params: { subjectId },
+    needSubjectId: false,
+    timeout: 15000,
+    silentError: true
+  })
+
+/** 下载已生成的文件；重试不会重新调用 AI。校验文件签名，防止把错误页当 ZIP。 */
+export const downloadExecutionRecordTaskAPI = async (
+  subjectId: string,
+  taskId: string,
+  signal?: AbortSignal
+) => {
+  const response = await request.download({
+    url: `${executionRecordTasksUrl}/${encodeURIComponent(taskId)}/download`,
+    params: { subjectId },
+    needSubjectId: false,
+    silentError: true,
+    signal,
     timeout: 300000
   })
+  const blob = response.data
+  if (blob instanceof Blob && blob.size > 4) {
+    const signature = new Uint8Array(await blob.slice(0, 4).arrayBuffer())
+    if (signature.join(',') === '80,75,3,4') return response
+  }
+  throw new Error('未收到有效的 ZIP 文件，请重新查询任务状态后重试下载')
+}
 
 /** 生成测试日志前检查 */
 export const checkGenerateTestLogAPI = (projectId: string) =>
@@ -148,9 +189,7 @@ export const exportInitialTestFeatureReportAPI = (
   })
 
 /** 重构当前特性序号 */
-export const rebuildInitialTestFeatureSerialAPI = (data: {
-  feature: string
-}) =>
+export const rebuildInitialTestFeatureSerialAPI = (data: { feature: string }) =>
   request.post<BaseResponse>({
     url: `${acceptanceResultBaseUrl}/rebuildSerial`,
     data
