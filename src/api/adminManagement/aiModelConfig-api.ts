@@ -1,37 +1,68 @@
 import request from '@/utils/request'
+import type {
+  AiModelConfigData,
+  AiModelConfigFormData,
+  AiModelConfigSearchParams,
+  AiModelConfigTestParams
+} from '@/types/adminManagement/aiModelConfig'
 
-export interface AiModelConfig {
-  model: string
-  models: string[]
-  baseUrl: string
-  configured: boolean
-  apiKeyMasked: string
-  version: number
-  updateBy?: string
-  updateTime?: string
-}
+const baseUrl = '/system/aiModelConfig'
 
-export interface AiModelConfigRequest {
-  model: string
-  apiKey?: string
-  version: number
-}
-
-const url = '/system/aiModelConfig'
-
-// 保存时后端会先用候选配置发起一次 Responses 请求。
-const timeout = 70_000
-const options = { timeout, sensitiveBody: true, needSubjectId: false }
-
-export const getAiModelConfigAPI = () =>
-  request.get<DataResponse<AiModelConfig>>({ url, needSubjectId: false })
-
-export const testAiModelConfigAPI = (data: AiModelConfigRequest) =>
-  request.post<BaseResponse>({
-    url: `${url}/test`,
-    data,
-    ...options
+export const getAiModelConfigDataAPI = (
+  params: ListQuery<AiModelConfigSearchParams> | unknown
+) =>
+  request.get<ListResponse<AiModelConfigData>>({
+    url: `${baseUrl}/list`,
+    params,
+    needSubjectId: false
   })
 
-export const saveAiModelConfigAPI = (data: AiModelConfigRequest) =>
-  request.put<BaseResponse>({ url, data, ...options })
+export const getAiModelConfigDetailAPI = (id: string | number) =>
+  request.get<DataResponse<AiModelConfigData>>({
+    url: `${baseUrl}/${id}`,
+    needSubjectId: false
+  })
+
+export const createAiModelConfigAPI = (data: AiModelConfigFormData) =>
+  request.post<BaseResponse>({
+    url: baseUrl,
+    data,
+    sensitiveBody: true,
+    needSubjectId: false
+  })
+
+export const updateAiModelConfigAPI = (data: AiModelConfigFormData) =>
+  request.put<BaseResponse>({
+    url: baseUrl,
+    data,
+    sensitiveBody: true,
+    needSubjectId: false
+  })
+
+export const deleteAiModelConfigAPI = (id: string | number) =>
+  request.delete<BaseResponse>({
+    url: `${baseUrl}/${id}`,
+    needSubjectId: false
+  })
+
+export const enableAiModelConfigAPI = (id: string | number) =>
+  request.post<BaseResponse>({
+    url: `${baseUrl}/${id}/enable`,
+    needSubjectId: false
+  })
+
+export const testSavedAiModelConfigAPI = (id: string | number) =>
+  request.post<BaseResponse>({
+    url: `${baseUrl}/${id}/test`,
+    timeout: 190_000,
+    needSubjectId: false
+  })
+
+export const testAiModelConfigAPI = (data: AiModelConfigTestParams) =>
+  request.post<BaseResponse>({
+    url: `${baseUrl}/test`,
+    data,
+    timeout: 190_000,
+    sensitiveBody: true,
+    needSubjectId: false
+  })

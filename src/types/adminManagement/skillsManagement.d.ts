@@ -14,7 +14,7 @@ export type SkillsManagementData = {
   name: string
   /** 提示词模板（占位符：${item}/${precondition}/${step}/${subjectName}/${subsystemName}） */
   promptTemplate: string
-  /** 采样温度（0-2，空=用 DeepSeek 端默认） */
+  /** 采样温度（0-2，空=启用模型配置的 Temperature，默认0.9） */
   temperature: number | null
   /** 核采样 top_p（0-1，空=用 DeepSeek 端默认） */
   topP: number | null

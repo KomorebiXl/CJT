@@ -4,9 +4,8 @@ import { getUserProfileAPI } from '@/api/system/user-api.ts'
 import UserAvatar from './components/userAvatar.vue'
 import UserInfo from './components/userInfo.vue'
 import ResetPwd from './components/resetPwd.vue'
-import AiConfig from './components/aiConfig.vue'
 
-const activeTab = ref<'info' | 'pwd' | 'ai'>('info')
+const activeTab = ref<'info' | 'pwd'>('info')
 const user = ref<UserProfileData>({} as UserProfileData)
 const roleGroup = ref('')
 const postGroup = ref('')
@@ -82,20 +81,10 @@ getUser()
           >
             修改密码
           </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === 'ai'"
-            :class="{ active: activeTab === 'ai' }"
-            @click="activeTab = 'ai'"
-          >
-            AI 服务
-          </button>
         </div>
         <div class="panel-body">
           <UserInfo v-show="activeTab === 'info'" :user="user" />
           <ResetPwd v-show="activeTab === 'pwd'" />
-          <AiConfig v-if="activeTab === 'ai'" />
         </div>
       </div>
     </div>
@@ -118,9 +107,7 @@ getUser()
   --primary-weak: rgba(79, 139, 255, 0.16);
   --primary-ring: rgba(79, 139, 255, 0.3);
   --danger: #f0716f;
-  --shadow:
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 10px 30px -14px rgba(0, 0, 0, 0.6);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px -14px rgba(0, 0, 0, 0.6);
 }
 
 .account-page {
@@ -141,8 +128,7 @@ getUser()
   --radius: 14px;
   --radius-sm: 8px;
   --shadow:
-    0 1px 2px rgba(23, 34, 54, 0.04),
-    0 8px 24px -12px rgba(23, 34, 54, 0.14);
+    0 1px 2px rgba(23, 34, 54, 0.04), 0 8px 24px -12px rgba(23, 34, 54, 0.14);
 
   flex: 1;
   box-sizing: border-box;

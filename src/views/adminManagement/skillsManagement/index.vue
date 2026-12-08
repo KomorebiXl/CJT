@@ -128,7 +128,7 @@ const formItems = defineFormItems<SkillsManagementFormData>([
       min: 0,
       max: 2,
       step: 0.1,
-      placeholder: '留空=1.0；越高越发散'
+      placeholder: '留空使用启用模型配置的 Temperature（默认 0.9）'
     }
   },
   {
@@ -199,7 +199,8 @@ getDictOptions('ai_trigger_point').then(options => {
     {} as Record<string, string>
   )
 })
-const triggerPointLabel = (value: string) => triggerPointMap.value[value] ?? value
+const triggerPointLabel = (value: string) =>
+  triggerPointMap.value[value] ?? value
 
 const handlePageClick = (row: SkillsManagementData | undefined = undefined) =>
   open(row)

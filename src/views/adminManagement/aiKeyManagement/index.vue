@@ -3,7 +3,6 @@ import { ElMessage } from 'element-plus'
 import type { AiUserConfigStatusData } from '@/types/adminManagement/aiUserConfig'
 import {
   getAiUserConfigListAPI,
-  getAiUserConfigGlobalStatusAPI,
   resetAiUserConfigAPI
 } from '@/api/adminManagement/aiUserConfig-api.ts'
 import { useScConfirm } from '@/hooks/useScConfirmDialog.ts'
@@ -11,7 +10,7 @@ import { useScConfirm } from '@/hooks/useScConfirmDialog.ts'
 /**
  * AI 密钥管理（仅管理员）：
  * 只看状态与重置（密钥泄露/人员离职），不提供明文查看与代填；
- * 用户本人配置入口在「个人信息 - AI 服务」
+ * 用户本人在「AI 模型配置」管理自己的模型及密钥
  */
 const { scConfirm } = useScConfirm()
 
@@ -54,21 +53,13 @@ const pageConfig: PageConfig<AiUserConfigStatusData> = {
   fetchData: getAiUserConfigListAPI
 }
 
-/** 全局兜底密钥状态（决定未配个人密钥的用户是否可用） */
-const globalConfigured = ref<boolean | null>(null)
-const loadGlobalStatus = async () => {
-  const { data } = await getAiUserConfigGlobalStatusAPI()
-  globalConfigured.value = data.configured
-}
-loadGlobalStatus()
-
 const scResourcePageRef = useTemplateRef<PageInstance>('scResourcePageRef')
 
-/** 重置=删除该用户密钥（本人需到个人信息重新配置） */
+/** 清除该用户所有模型密钥；模型定义及其启用项保持不变。 */
 const handleReset = async (row: AiUserConfigStatusData) => {
   try {
     await scConfirm({
-      message: `将清除「${row.nickName || row.userName}」的个人密钥，其后续生成回退使用全局密钥，确认执行？`
+      message: `将清除「${row.nickName || row.userName}」所有模型的密钥，清除后需本人到「AI 模型配置」重新填写，确认执行？`
     })
   } catch {
     return
@@ -81,23 +72,6 @@ const handleReset = async (row: AiUserConfigStatusData) => {
 
 <template>
   <div class="page-card">
-    <el-alert
-      v-if="globalConfigured !== null"
-      :type="globalConfigured === false ? 'warning' : 'success'"
-      :closable="false"
-      show-icon
-      class="global-status"
-    >
-      <template #title>
-        <template v-if="globalConfigured === false">
-          全局密钥未配置：未配置个人密钥的用户将无法使用 AI 生成，请在「AI
-          模型配置」中设置
-        </template>
-        <template v-else>
-          全局密钥已配置：未配置个人密钥的用户回退使用全局密钥
-        </template>
-      </template>
-    </el-alert>
     <ScResourcePage ref="scResourcePageRef" :page-config="pageConfig">
       <template #column-apiKeyMasked="{ row }">
         <el-tag v-if="row.configured" type="success">{{
