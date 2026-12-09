@@ -1,221 +1,177 @@
 <script setup lang="ts">
 import { getFunctionPointFailuresAPI } from '@/api/projectProcess/testCases-api'
+import { useAiTaskStore } from '@/store/modules/ai-task-store'
+import type { AiTaskMeta } from '@/store/modules/ai-task-meta'
 import type { FunctionPointTaskFailure } from '@/types/projectProcess/testCases'
 import { useRoute } from 'vue-router'
+import { createFunctionPointFailuresConfig } from './functionPointFailures.config'
+import { useFunctionPointFailures } from './useFunctionPointFailures'
 
 const visible = defineModel<boolean>({ required: true })
 const props = defineProps<{
   subjectId: string
   taskId: string
   scopeLabel: string
+  taskMeta: AiTaskMeta | null
 }>()
+
+const aiTaskStore = useAiTaskStore()
 const route = useRoute()
-const rows = ref<FunctionPointTaskFailure[]>([])
-const total = ref(0)
-const pageNum = ref(1)
-const pageSize = ref(20)
-const keyword = ref('')
-const search = ref('')
-const loading = ref(false)
-const error = ref('')
-let revision = 0
-const featureNames: Record<string, string> = {
-  1: '功能性',
-  2: '信息安全性',
-  3: '兼容性',
-  4: '可靠性',
-  5: '易用性',
-  6: '可移植性',
-  7: '维护性'
-}
-const load = async () => {
-  if (!visible.value || !props.subjectId || !props.taskId) return
-  const request = ++revision
-  const subjectId = props.subjectId
-  const taskId = props.taskId
-  loading.value = true
-  error.value = ''
-  rows.value = []
-  try {
-    const { data } = await getFunctionPointFailuresAPI({
-      subjectId,
-      taskId,
-      pageNum: pageNum.value,
-      pageSize: pageSize.value,
-      keyword: search.value
-    })
-    if (
-      request !== revision ||
-      !visible.value ||
-      subjectId !== props.subjectId ||
-      taskId !== props.taskId
-    )
-      return
-    if (!data || data.taskId !== taskId)
-      throw new Error('任务已更新，请重新打开失败明细')
-    rows.value = data.rows ?? []
-    total.value = data.total ?? 0
-  } catch (failure) {
-    if (request !== revision || !visible.value) return
-    const reason = failure as { msg?: string; message?: string }
-    total.value = 0
-    error.value = reason.msg || reason.message || '失败明细加载失败，请重试'
-  } finally {
-    if (request === revision) loading.value = false
+const pageRef = useTemplateRef<PageInstance>('failurePage')
+const pendingTotal = ref(0)
+const canRetry = computed(
+  () =>
+    !aiTaskStore.isBusy &&
+    aiTaskStore.progress?.cleanupPending !== true &&
+    aiTaskStore.progress?.status !== 'stopped'
+)
+const { error, fetchData, retry, retryOne } = useFunctionPointFailures({
+  subjectId: () => props.subjectId,
+  taskId: () => props.taskId,
+  taskMeta: () => props.taskMeta,
+  onRetryStarted: () => {
+    visible.value = false
+  }
+})
+
+const load = async (params: Record<string, unknown>) => {
+  const result = await fetchData(params)
+  pendingTotal.value = result.total
+  if (String(params.keyword ?? '').trim()) {
+    try {
+      const { data } = await getFunctionPointFailuresAPI({
+        subjectId: props.subjectId,
+        taskId: props.taskId,
+        pageNum: 1,
+        pageSize: 1,
+        view: 'pending'
+      })
+      if (data?.taskId === props.taskId) pendingTotal.value = data.total ?? 0
+    } catch {
+      // 搜索结果仍可用；全部重试按钮数量会在确认前再次从服务端读取。
+    }
+  }
+  const featureNames: Record<string, string> = {
+    '1': '功能性',
+    '2': '信息安全性',
+    '3': '兼容性',
+    '4': '可靠性',
+    '5': '易用性',
+    '6': '可移植性',
+    '7': '维护性'
+  }
+  return {
+    ...result,
+    rows: result.rows.map(row => ({
+      ...row,
+      featureLabel: featureNames[row.feature ?? ''] ?? row.feature ?? '--'
+    }))
   }
 }
-const submitSearch = () => {
-  search.value = keyword.value.trim()
-  pageNum.value = 1
-  void load()
-}
-const changePage = (value: number) => {
-  pageNum.value = value
-  void load()
-}
-const changeSize = (value: number) => {
-  pageSize.value = value
-  pageNum.value = 1
-  void load()
-}
-watch(
-  () => [visible.value, props.subjectId, props.taskId],
-  () => {
-    revision += 1
-    rows.value = []
-    total.value = 0
-    error.value = ''
-    loading.value = false
-    if (!visible.value) return
-    pageNum.value = 1
-    keyword.value = ''
-    search.value = ''
-    void load()
-  },
-  { flush: 'sync' }
+
+const pageConfig = computed(() =>
+  createFunctionPointFailuresConfig({
+    fetchData: load,
+    retryOne: (row: FunctionPointTaskFailure) => {
+      void retryOne(row)
+    },
+    retryDisabled: () => !canRetry.value
+  })
 )
+
+const retrySelected = () => {
+  const selected = pageRef.value?.getSelectedRows() ?? []
+  void retry(
+    'selected',
+    selected.map(row => row.itemRef),
+    selected.length
+  )
+}
+
+const retryAll = () => {
+  void retry('allPending')
+}
+
 watch(
   () => route.fullPath,
   () => {
     visible.value = false
   }
 )
-onBeforeUnmount(() => {
-  revision += 1
-})
 </script>
 
 <template>
   <ScDialog
     v-model="visible"
+    class="function-point-failures-dialog"
     title="功能点提取失败明细"
     dialog-width="min(1100px, 95vw)"
+    top="5vh"
     auto-height
     :show-confirm-button="false"
   >
     <p class="failure-scope">{{ scopeLabel }}</p>
     <p class="failure-hint">
-      仅列出本批实际失败项；停止后跳过的项目不计入。明细保留至下一批任务开始或服务重启。任务进行中可点击刷新查看最新失败项。
+      展示本批及重试链中尚未解决的失败项。停止任务按整批作废规则处理；明细仅保留至下一批任务开始或服务重启。
     </p>
-    <form class="failure-toolbar" @submit.prevent="submitSearch">
-      <el-input
-        v-model="keyword"
-        placeholder="搜索编号、名称、测试项 ID 或失败原因"
-        clearable
-        :maxlength="200"
-        @clear="submitSearch"
-      />
-      <el-button native-type="submit" type="primary" :disabled="loading"
-        >搜索</el-button
-      >
-      <el-button :loading="loading" @click="load">刷新</el-button>
-    </form>
     <el-alert
       v-if="error"
       :title="error"
       type="error"
       :closable="false"
       show-icon
+      class="failure-error"
     />
-    <el-table
-      v-loading="loading"
-      :data="rows"
-      row-key="resultId"
-      border
-      max-height="460"
-      empty-text="暂无匹配的失败项"
-    >
-      <el-table-column prop="serialNumber" label="测试项编号" width="125" />
-      <el-table-column label="测试项" min-width="250">
-        <template #default="{ row }">
-          <div>{{ row.item || '名称未记录' }}</div>
-          <div class="failure-item-id">ID：{{ row.resultId }}</div>
+    <div class="failure-list">
+      <ScResourcePage
+        :key="`${subjectId}:${taskId}`"
+        ref="pageRef"
+        :page-config="pageConfig"
+      >
+        <template #operate-button-slot>
+          <ScButton type="primary" :disabled="!canRetry" @click="retrySelected">
+            重试选中项
+          </ScButton>
+          <ScButton
+            type="warning"
+            :disabled="!canRetry || pendingTotal === 0"
+            @click="retryAll"
+          >
+            重试全部待处理项（{{ pendingTotal }}）
+          </ScButton>
         </template>
-      </el-table-column>
-      <el-table-column label="所属范围" min-width="150">
-        <template #default="{ row }">
-          <div>
-            {{
-              featureNames[row.feature] ||
-              row.feature ||
-              '--'
-            }}
-          </div>
-          <div v-if="row.subFeature && row.subFeature !== '1'" class="failure-range">
-            子特性：{{ row.subFeature }}
-          </div>
-          <div v-if="row.subsystem" class="failure-range">
-            子系统 ID：{{ row.subsystem }}
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column prop="message" label="失败原因" min-width="320" />
-    </el-table>
-    <el-pagination
-      class="failure-pagination"
-      :current-page="pageNum"
-      :page-size="pageSize"
-      :total="total"
-      :page-sizes="[20, 50, 100]"
-      :disabled="loading"
-      layout="total, sizes, prev, pager, next, jumper"
-      @current-change="changePage"
-      @size-change="changeSize"
-    />
+      </ScResourcePage>
+    </div>
   </ScDialog>
 </template>
 
 <style scoped lang="scss">
 .failure-scope {
   margin: 0 0 8px;
+  color: var(--el-text-color-primary);
   font-weight: 600;
 }
-.failure-hint,
-.failure-item-id,
-.failure-range {
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
+
 .failure-hint {
-  margin: 0 0 14px;
-  line-height: 1.7;
+  margin: 0 0 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.6;
 }
-.failure-toolbar {
+
+.failure-error {
+  margin-bottom: 12px;
+}
+
+:deep(.function-point-failures-dialog .el-dialog__body) {
+  max-height: calc(90vh - 140px);
+  overflow-y: auto;
+}
+
+.failure-list {
   display: flex;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-.failure-toolbar .el-input {
-  flex: 1;
-}
-.failure-pagination {
-  margin-top: 16px;
-  justify-content: flex-end;
-  overflow-x: auto;
-}
-:deep(.el-table .cell) {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  flex-direction: column;
+  width: 100%;
+  height: min(48vh, 440px);
+  min-height: 200px;
 }
 </style>

@@ -254,11 +254,15 @@ defineExpose<ScResourcePageInstance>({
         :tree-config="props.pageConfig.treeConfig"
         :show-action="showActionColumn"
         :show-pagination="props.pageConfig.tableConfig.showPagination"
+        :page-size="props.pageConfig.tableConfig.pageSize"
+        :page-sizes="props.pageConfig.tableConfig.pageSizes"
         :show-selection="props.pageConfig.tableConfig.showSelection"
         :reserve-selection="props.pageConfig.tableConfig.reserveSelection"
         :show-index="props.pageConfig.tableConfig.showIndex"
         @selection-change="handleSelectionChange"
-        @current-change="(currentRow, oldRow) => emit('current-change', currentRow, oldRow)"
+        @current-change="
+          (currentRow, oldRow) => emit('current-change', currentRow, oldRow)
+        "
         @page-change="handlePageChange"
       >
         <template #action="{ row }">

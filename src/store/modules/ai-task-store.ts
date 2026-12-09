@@ -2,6 +2,7 @@ import { ElMessage } from 'element-plus'
 import { isHandledError } from '@/utils/request/handler/errorHandler'
 import {
   extractFunctionPointsAPI,
+  retryFunctionPointFailuresAPI,
   generateAiTestCaseAPI,
   generateDocSetAPI,
   getAiTestCaseProgressAPI,
@@ -10,7 +11,8 @@ import {
 import type {
   TestCaseAiDocSetGenerateParams,
   TestCaseAiGenerateParams,
-  TestCaseAiTaskProgress
+  TestCaseAiTaskProgress,
+  FunctionPointRetryParams
 } from '@/types/projectProcess/testCases'
 import { localStorage } from '@/utils/storage'
 import { useUserStore } from '@/store/modules/user-store'
@@ -205,9 +207,12 @@ export const useAiTaskStore = defineStore(
      * 提交任务（kind：generate 用例生成 / extract 功能点提取 / docset 用户文档集步骤生成）；提交失败抛出，由调用方提示
      */
     const start = async (
-      params: TestCaseAiGenerateParams | TestCaseAiDocSetGenerateParams,
+      params:
+        | TestCaseAiGenerateParams
+        | TestCaseAiDocSetGenerateParams
+        | FunctionPointRetryParams,
       taskMeta: AiTaskMeta,
-      kind: 'generate' | 'extract' | 'docset' = 'generate'
+      kind: 'generate' | 'extract' | 'extractRetry' | 'docset' = 'generate'
     ) => {
       if (submitting.value || stopping.value)
         throw new Error('任务请求处理中，请稍候')
@@ -215,7 +220,7 @@ export const useAiTaskStore = defineStore(
         throw new Error('上次停止清理失败，请先重试作废本批内容')
       if (isRunning.value) {
         throw new Error(
-          kind === 'extract'
+          kind === 'extract' || kind === 'extractRetry'
             ? '已有 AI 任务进行中，请等待完成'
             : '已有 AI 生成任务进行中，请等待完成'
         )
@@ -225,31 +230,47 @@ export const useAiTaskStore = defineStore(
       stopPolling()
       try {
         const { data } =
-          kind === 'extract'
-            ? await extractFunctionPointsAPI(params as TestCaseAiGenerateParams)
-            : kind === 'docset'
-              ? await generateDocSetAPI(
-                  params as TestCaseAiDocSetGenerateParams
+          kind === 'extractRetry'
+            ? await retryFunctionPointFailuresAPI(
+                params as FunctionPointRetryParams
+              )
+            : kind === 'extract'
+              ? await extractFunctionPointsAPI(
+                  params as TestCaseAiGenerateParams
                 )
-              : await generateAiTestCaseAPI(params as TestCaseAiGenerateParams)
+              : kind === 'docset'
+                ? await generateDocSetAPI(
+                    params as TestCaseAiDocSetGenerateParams
+                  )
+                : await generateAiTestCaseAPI(
+                    params as TestCaseAiGenerateParams
+                  )
         if (request !== lifecycle) return
         syncExtractionState(params.subjectId, data)
         if (data.status === 'failed') {
           throw new Error(data.message || '任务启动失败')
         }
+        const taskParams: TestCaseAiGenerateParams = {
+          subjectId: params.subjectId,
+          ...(data.scope === 'allFeatures'
+            ? { scope: 'allFeatures' as const }
+            : data.feature
+              ? { feature: data.feature }
+              : {}),
+          ...(data.subFeature ? { subFeature: data.subFeature } : {}),
+          ...(data.subsystem ? { subsystem: data.subsystem } : {}),
+          ...(data.caseType ? { caseType: data.caseType } : {})
+        }
         meta.value = resolveAiTaskMeta(
           data,
           params.subjectId,
           taskMeta,
-          {
-            ...params,
-            ...('feature' in params || 'scope' in params
-              ? {}
-              : { feature: '8' }),
-            caseType: 'caseType' in params ? params.caseType : 'detail'
-          },
+          taskParams,
           snapshotLabelOf(data, params.subjectId)
         )
+        if (kind === 'extractRetry') {
+          meta.value.scopeLabel = `${taskMeta.scopeLabel} · 失败项重试`
+        }
         rememberTaskLabel(meta.value)
         progress.value = data
         lostConnection.value = false

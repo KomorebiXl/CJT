@@ -100,7 +100,8 @@ ScResourcePageConfig<TRow = any> {
 | customActionButtons | `Array<ActionButton<TRow>>` | 操作列自定义按钮 |
 | showSelection / reserveSelection / showIndex | `boolean` | 多选列 / 跨页保留选中 / 序号列 |
 | showPagination | `boolean` | 默认 true |
-| pageSize | `number` | 已声明但未被读取，分页大小实际为 30（待确认） |
+| pageSize | `number` | 每页条数，默认 30 |
+| pageSizes | `number[]` | 每页条数选项；省略时沿用 ScTable 默认值 |
 | rowClassName | `string \| (({ row, rowIndex }) => string)` | 行类名 |
 
 `ActionButton<TRow>`：`name: string | ((row) => string)`、`type`（必填）、`text?`、`disabled?: boolean | ((row) => boolean)`、`icon?`、`order?`、`permission?`、`show?: (row) => boolean`、`onClick: (row) => void`（必填）。
@@ -617,7 +618,7 @@ popover 触发的图标选择输入框：展示当前图标，内嵌可搜索、
 4. **scConfirm 取消走 reject**：取消即中止的场景用 try/catch；裸 await 会有 unhandled rejection 噪音；勿用 safeRequest 包裹。
 5. **useUploadDialog 闭包捕获 extraParams**：query 驱动页面须传 reactive 对象 + watch mutate。
 6. **DynamicFormList 行内宽度**：行内项无 flex 分配时内容宽会挤压留白，注意分配列宽。
-7. **声明但未生效/不一致的 API（勿依赖）**：ScButton 的 `dark`；ScSearchbar 的 `update:modelValue` emit；`ScTableColumn.isDict`；ScResourcePage 的 `export`/`selection-change` emit、`SearchConfig.showSearch`、`TableConfig.pageSize`。
+7. **声明但未生效/不一致的 API（勿依赖）**：ScButton 的 `dark`；ScSearchbar 的 `update:modelValue` emit；`ScTableColumn.isDict`；ScResourcePage 的 `export`/`selection-change` emit、`SearchConfig.showSearch`。
 
 ## 附录：业务组件甄别说明
 

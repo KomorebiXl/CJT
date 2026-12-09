@@ -203,6 +203,10 @@ export type TestCaseAiTaskProgress = {
   success?: number
   degraded?: number
   failed?: number
+  /** 重试链中尚未解决的功能点提取失败项数量 */
+  pendingFailed?: number
+  /** 当前任务从哪个失败任务发起重试 */
+  sourceTaskId?: string
   /** 停止时跳过的剩余项数 */
   skipped?: number
   message?: string | null
@@ -213,6 +217,9 @@ export type TestCaseAiTaskProgress = {
 /** 当前提取任务的失败项快照，分页加载，不放入进度轮询。 */
 export type FunctionPointTaskFailure = {
   resultId: string
+  itemRef: string
+  sourceVersion?: string
+  featureLabel?: string
   serialNumber?: string | null
   item?: string | null
   feature?: string | null
@@ -226,9 +233,18 @@ export type FunctionPointFailureQuery = {
   pageNum: number
   pageSize: number
   keyword?: string
+  view?: 'attempt' | 'pending'
+}
+
+export type FunctionPointRetryParams = {
+  subjectId: string
+  sourceTaskId: string
+  selectionMode: 'selected' | 'allPending'
+  itemRefs?: string[]
 }
 export type FunctionPointFailurePage = {
   taskId: string
+  view?: 'attempt' | 'pending'
   total: number
   rows: FunctionPointTaskFailure[]
   pageNum: number

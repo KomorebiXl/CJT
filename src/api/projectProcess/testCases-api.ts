@@ -3,6 +3,7 @@ import { createListAPI } from '@/utils/pageRequest.ts'
 import type {
   FunctionPointFailurePage,
   FunctionPointFailureQuery,
+  FunctionPointRetryParams,
   AiFunctionPoint,
   AiFunctionPointReviewParams,
   TestCaseAiDocSetGenerateParams,
@@ -83,6 +84,14 @@ export const getFunctionPointFailuresAPI = (
     needSubjectId: false,
     url: `${testCaseResultBaseUrl}/aiTestCase/failures`,
     params
+  })
+
+/** 针对当前功能点提取任务中的待处理失败项发起异步精准重试。 */
+export const retryFunctionPointFailuresAPI = (data: FunctionPointRetryParams) =>
+  request.post<DataResponse<TestCaseAiTaskProgress>>({
+    needSubjectId: false,
+    url: `${testCaseResultBaseUrl}/aiTestCase/functionPoints/retryFailures`,
+    data
   })
 
 /** 测试用例-AI 任务停止（剩余项跳过、本批已生成记录作废；再次生成=全新一轮） */

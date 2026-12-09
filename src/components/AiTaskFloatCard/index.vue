@@ -36,7 +36,10 @@ const phase = computed(() => {
 })
 
 const hasProblem = computed(
-  () => (progress.value?.failed ?? 0) > 0 || (progress.value?.degraded ?? 0) > 0
+  () =>
+    (progress.value?.failed ?? 0) > 0 ||
+    (progress.value?.pendingFailed ?? 0) > 0 ||
+    (progress.value?.degraded ?? 0) > 0
 )
 
 /** 任务类型（generate 用例生成 / extract 功能点提取；后端快照携带） */
@@ -188,7 +191,7 @@ onMounted(() => {
       <ScButton
         v-if="
           isExtract &&
-          progress.failed &&
+          (progress.pendingFailed ?? progress.failed ?? 0) > 0 &&
           progress.taskId &&
           hasPermission('acceptance:result:aiTestCase:generate')
         "
@@ -196,7 +199,9 @@ onMounted(() => {
         type="primary"
         size="small"
         @click="showFailures"
-        >查看失败明细（{{ progress.failed }}）</ScButton
+        >查看待处理失败项（{{
+          progress.pendingFailed ?? progress.failed
+        }}）</ScButton
       >
 
       <div class="ai-task-card__tip">
@@ -267,6 +272,7 @@ onMounted(() => {
   <FunctionPointFailuresDialog
     v-model="failuresVisible"
     v-bind="failureContext"
+    :task-meta="aiTaskStore.meta"
   />
   <TestCaseDownloadDialog
     v-model="downloadVisible"
@@ -279,118 +285,5 @@ onMounted(() => {
 </template>
 
 <style scoped lang="scss">
-.ai-task-card {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 2000;
-  width: 320px;
-  padding: 14px 16px 12px;
-  border-radius: 8px;
-  background-color: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-lighter);
-  box-shadow: var(--el-box-shadow-light);
-
-  &__header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 4px;
-  }
-
-  &__icon {
-    color: var(--el-color-primary);
-    font-size: 16px;
-
-    &.is-running {
-      animation: ai-task-pulse 1.4s ease-in-out infinite;
-    }
-  }
-
-  &__title {
-    flex: 1;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-  }
-
-  &__close {
-    cursor: pointer;
-    color: var(--el-text-color-secondary);
-
-    &:hover {
-      color: var(--el-text-color-primary);
-    }
-  }
-
-  &__scope {
-    margin: 0 0 10px 24px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    margin-top: 8px;
-    font-size: 12px;
-    color: var(--el-text-color-regular);
-
-    .is-success {
-      color: var(--el-color-success);
-    }
-
-    .is-warning {
-      color: var(--el-color-warning);
-    }
-
-    .is-danger {
-      color: var(--el-color-danger);
-    }
-  }
-
-  &__tip {
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-
-    &:empty {
-      display: none;
-    }
-  }
-
-  &__footer {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 10px;
-  }
-}
-
-.ai-task-card-enter-active,
-.ai-task-card-leave-active {
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
-}
-
-.ai-task-card-enter-from,
-.ai-task-card-leave-to {
-  opacity: 0;
-  transform: translateY(12px);
-}
-
-@keyframes ai-task-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.35;
-  }
-}
+@use './ai-task-float-card.scss';
 </style>

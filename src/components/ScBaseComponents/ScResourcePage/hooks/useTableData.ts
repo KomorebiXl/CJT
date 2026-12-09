@@ -9,7 +9,7 @@ export const useTableData = (
   const tableTotal = ref<number>(0)
   const paginationParams = reactive<PaginationParams>({
     pageNum: 1,
-    pageSize: 30
+    pageSize: getPageConfig().tableConfig.pageSize ?? 30
   })
   const { loading, startLoading, stopLoading } = useLoading()
 

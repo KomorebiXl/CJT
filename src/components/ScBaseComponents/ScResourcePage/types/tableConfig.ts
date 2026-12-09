@@ -18,6 +18,8 @@ export interface TableConfig<TRow = Record<string, any>> {
   showPagination?: boolean
   /** 每页条数 */
   pageSize?: number
+  /** 每页条数选项；省略时沿用 ScTable 默认选项 */
+  pageSizes?: number[]
   /** 行类名 */
   rowClassName?: string | ((data: { row: TRow; rowIndex: number }) => string)
   /** 是否显示多选框 */
