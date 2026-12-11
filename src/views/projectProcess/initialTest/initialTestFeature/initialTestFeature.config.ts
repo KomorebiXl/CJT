@@ -345,7 +345,7 @@ const createDefaultFeatureConfig = (name: string): FeaturePageConfig => ({
 
 export const FEATURE_CONFIG: Record<FeatureKey, FeaturePageConfig> = {
   '2': createDefaultFeatureConfig('信息安全性'),
-  '3': { ...createDefaultFeatureConfig('兼容性'), hideDescription: true },
+  '3': { ...createDefaultFeatureConfig('兼容性'), hideDescription: false },
   '4': {
     ...createDefaultFeatureConfig('可靠性'),
     createFormItems: reliabilityFormItemsFrom(createDefaultFormItems),
