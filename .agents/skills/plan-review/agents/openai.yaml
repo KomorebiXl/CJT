@@ -1,0 +1,4 @@
+interface:
+  display_name: "方案与验收"
+  short_description: "制定交给 GLM 的实施方案，按任务文档验收代码并集中反馈缺陷"
+  default_prompt: "使用 $plan-review，根据我的需求制定交给 GLM 的实施方案，或验收我指定的任务文件。"
