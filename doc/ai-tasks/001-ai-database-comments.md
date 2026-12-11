@@ -56,3 +56,9 @@
 - 保留当前首次上线 SQL `doc/sql/upgrade_v2_0_ai_20261211.sql`、存量注释修复 SQL `doc/sql/repair_ai_comments_20261211.sql`、执行说明和本任务记录。
 - 清理被替代的 `doc/sql/upgrade_v2_0_ai.sql`、一次性本机工具 `script/db/repair_ai_comments.py` 及 Python 缓存。上方实施记录中的路径和命令是历史执行证据，不再代表当前可运行入口。
 - 本地基线、备份与验证报告继续留在 Git 已忽略的 `logs/ai-schema-comments-20261211/`；本次整理不执行 SQL、不改变既有验收结论。
+
+## SQL 归属纠正（2026-12-11）
+
+- 数据库脚本统一维护于后端仓库 `D:/project/risk_assessment_system/sql/`：首次上线使用 `upgrade_v2_0_ai_20261211.sql`，存量注释修复使用 `repair_ai_comments_20261211.sql`，执行说明见 `README-ai.md`。
+- 首次上线 SQL 迁移前后 SHA-256 一致；后端已有的注释修复 SQL 与前端副本 SHA-256 一致，沿用后端文件。前端 `doc/sql/` 的三份文件已删除。
+- 上文的前端 SQL 路径保留为历史记录，当前入口以上述后端目录为准。本次只整理文件归属，未执行数据库 SQL。
