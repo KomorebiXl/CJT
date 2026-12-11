@@ -21,7 +21,8 @@ const fetchProjectDetail = (projectId: string) => {
   if (existing) return existing
   const promise = getProjectManagementDetailAPI(projectId)
     .then(({ data }) => {
-      sessionStorage.set(PROCESS_PROJECT_DETAIL_KEY, data)
+      if (sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY) === projectId)
+        sessionStorage.set(PROCESS_PROJECT_DETAIL_KEY, data)
       return data
     })
     .catch(() => null)
@@ -55,7 +56,8 @@ export const warmProcessProjectDetail = (
   const cached = getCachedDetail(projectId)
   const ready = cached ? Promise.resolve(cached) : fetchProjectDetail(projectId)
   return ready.then(detail => {
-    syncProcessProject(detail)
+    if (sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY) === projectId)
+      syncProcessProject(detail)
     return detail
   })
 }
@@ -77,6 +79,8 @@ export const refreshProcessProjectDetail =
     const projectId = sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY)
     if (!projectId) return null
     const detail = await fetchProjectDetail(projectId)
+    if (sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY) !== projectId)
+      return null
     syncProcessProject(detail)
     if (!detail) sessionStorage.remove(PROCESS_PROJECT_DETAIL_KEY)
     return detail

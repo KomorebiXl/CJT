@@ -16,6 +16,7 @@ import type {
 } from '@/types/projectProcess/testCases'
 import { localStorage } from '@/utils/storage'
 import { useUserStore } from '@/store/modules/user-store'
+import { waitForAiTaskStop } from '@/utils/aiTaskExit'
 import {
   resolveAiTaskMeta,
   type AiTaskLabelSnapshot,
@@ -95,15 +96,16 @@ const markTaskAcked = (subjectId: string, taskId?: string) => {
 
 /**
  * AI 测试用例生成任务（全局单任务）：
- * 轮询脱离页面生命周期，切换菜单不中断；进度由右下角 AiTaskFloatCard 展示，不再锁屏。
+ * 轮询脱离页面生命周期，流程内切换菜单不中断；进度由顶部任务抽屉展示。
  */
 export const useAiTaskStore = defineStore(
   'aiTask',
   () => {
     const meta = ref<AiTaskMeta | null>(null)
     const progress = ref<TestCaseAiTaskProgress | null>(null)
-    /** 进度卡片是否显示（用户可手动收起，不影响后台任务） */
-    const cardVisible = ref(false)
+    /** 收起抽屉仅影响展示，不清理任务。 */
+    const drawerVisible = ref(false)
+    const exitPending = ref(false)
     /** 任务结束计数：页面 watch 它刷新列表 */
     const finishSeq = ref(0)
     /** 进度查询连续失败（后端重启/断网），任务可能仍在后台执行 */
@@ -124,7 +126,11 @@ export const useAiTaskStore = defineStore(
 
     const isRunning = computed(() => progress.value?.status === 'running')
     const isBusy = computed(
-      () => submitting.value || stopping.value || isRunning.value
+      () =>
+        submitting.value ||
+        stopping.value ||
+        exitPending.value ||
+        isRunning.value
     )
 
     const percent = computed(() => {
@@ -145,7 +151,6 @@ export const useAiTaskStore = defineStore(
 
     const markFinished = () => {
       stopPolling()
-      cardVisible.value = true
       finishSeq.value += 1
     }
 
@@ -168,6 +173,7 @@ export const useAiTaskStore = defineStore(
             message:
               '任务记录已丢失（服务可能重启过），已生成的内容不受影响，可重新执行补齐'
           }
+          lostConnection.value = true
           markFinished()
           return
         }
@@ -214,7 +220,7 @@ export const useAiTaskStore = defineStore(
       taskMeta: AiTaskMeta,
       kind: 'generate' | 'extract' | 'extractRetry' | 'docset' = 'generate'
     ) => {
-      if (submitting.value || stopping.value)
+      if (submitting.value || stopping.value || exitPending.value)
         throw new Error('任务请求处理中，请稍候')
       if (progress.value?.cleanupPending)
         throw new Error('上次停止清理失败，请先重试作废本批内容')
@@ -274,7 +280,7 @@ export const useAiTaskStore = defineStore(
         rememberTaskLabel(meta.value)
         progress.value = data
         lostConnection.value = false
-        cardVisible.value = true
+        ElMessage.success('任务已提交，可在顶部「AI任务」查看进度')
         if (data.status === 'running') {
           startPolling()
         } else {
@@ -292,7 +298,7 @@ export const useAiTaskStore = defineStore(
      * 避免 isRunning 永久卡真导致生成/提取按钮一直禁用。
      */
     const resume = async (subjectId?: string, fallbackMeta?: AiTaskMeta) => {
-      if (submitting.value || stopping.value) return
+      if (submitting.value || stopping.value || exitPending.value) return
       const targetId = subjectId ?? meta.value?.subjectId
       if (!targetId) return
       if (
@@ -325,7 +331,11 @@ export const useAiTaskStore = defineStore(
           return
         }
         // 终态且已知晓（点过「知道了」/关闭）：不再重建任务与弹卡，防止切页/刷新复活（2026-11-18 反馈2）
-        if (data.status !== 'running' && isAckedTask(targetId, data.taskId))
+        if (
+          !data.cleanupPending &&
+          data.status !== 'running' &&
+          isAckedTask(targetId, data.taskId)
+        )
           return
         meta.value = resolveAiTaskMeta(
           data,
@@ -336,7 +346,6 @@ export const useAiTaskStore = defineStore(
         )
         progress.value = data
         lostConnection.value = false
-        cardVisible.value = true
         if (data.status === 'running') startPolling()
       } catch {
         // 探测失败不打扰用户
@@ -345,20 +354,20 @@ export const useAiTaskStore = defineStore(
 
     /** 失联后手动重试 */
     const retry = () => {
-      if (submitting.value || stopping.value) return
+      if (submitting.value || stopping.value || exitPending.value) return
       lifecycle += 1
       lostConnection.value = false
       startPolling()
     }
 
-    // 下载不再由 store 直发：AiTaskFloatCard 经弹窗选择版本/内容后走 useTestCaseDownload。
+    // 下载由任务抽屉经弹窗选择版本/内容后走 useTestCaseDownload。
 
     /**
      * 停止进行中的任务（2026-11-13）：剩余项跳过、本批已生成记录作废；
      * 终态由轮询拿到 stopped，页面经 finishSeq 自动恢复按钮
      */
     const stop = async () => {
-      if (submitting.value || stopping.value) return
+      if (submitting.value || stopping.value || exitPending.value) return
       if ((!isRunning.value && !progress.value?.cleanupPending) || !meta.value)
         return
       const subjectId = meta.value.subjectId
@@ -388,26 +397,113 @@ export const useAiTaskStore = defineStore(
       }
     }
 
-    /** 关闭卡片：进行中仅收起；已结束则登记已知晓并清理任务（失联收起≠知晓终态，不登记） */
-    const closeCard = () => {
-      cardVisible.value = false
-      if (submitting.value || stopping.value || progress.value?.cleanupPending)
-        return
-      if (!isRunning.value || lostConnection.value) {
-        if (!lostConnection.value && meta.value)
-          markTaskAcked(meta.value.subjectId, meta.value.taskId)
+    /** 退出前锁住新提交和恢复；取消或失败都保留流程与任务。 */
+    const prepareExit = async (
+      subjectId: string,
+      confirmStop: () => Promise<void>
+    ) => {
+      if (exitPending.value) return false
+      if (submitting.value || stopping.value) {
+        ElMessage.warning('任务请求正在处理中，请稍后再退出流程')
+        return false
+      }
+      exitPending.value = true
+      const request = ++lifecycle
+      stopPolling()
+      let ready = false
+      const current = () => request === lifecycle
+      const apply = (data: TestCaseAiTaskProgress) => {
+        meta.value = resolveAiTaskMeta(
+          data,
+          subjectId,
+          meta.value ?? undefined,
+          undefined,
+          snapshotLabelOf(data, subjectId)
+        )
+        rememberTaskLabel(meta.value)
+        syncExtractionState(subjectId, data)
+        progress.value = data
+        lostConnection.value = false
+      }
+      try {
+        const wasActive =
+          meta.value?.subjectId === subjectId &&
+          (isRunning.value ||
+            !!progress.value?.cleanupPending ||
+            lostConnection.value)
+        const { data } = await getAiTestCaseProgressAPI(subjectId)
+        if (!current()) return false
+        if (data.status === 'idle') {
+          if (wasActive)
+            throw new Error(
+              '任务记录已丢失，无法确认本批内容已清理，请核对后再退出'
+            )
+          ready = true
+          return true
+        }
+        if (data.subjectId !== subjectId || !data.taskId)
+          throw new Error('任务归属无法确认，请刷新任务状态后再退出')
+        apply(data)
+        if (data.status === 'running' || data.cleanupPending) {
+          try {
+            await confirmStop()
+          } catch {
+            return false
+          }
+          await waitForAiTaskStop({
+            subjectId,
+            taskId: data.taskId,
+            stop: async () => (await stopAiTestCaseAPI({ subjectId })).data,
+            query: async () => (await getAiTestCaseProgressAPI(subjectId)).data,
+            onProgress: apply,
+            isCurrent: current
+          })
+          markFinished()
+        }
+        ready = true
+        return true
+      } catch (error) {
+        if (!isHandledError(error))
+          ElMessage.error(
+            error instanceof Error
+              ? error.message
+              : '无法确认任务已停止，请稍后重试退出'
+          )
+        return false
+      } finally {
+        if (!ready) {
+          exitPending.value = false
+          if (isRunning.value && !lostConnection.value) startPolling()
+        }
+      }
+    }
+
+    /** 只在退出已获准后调用，登记终态防止再次进入时复活旧任务。 */
+    const clearForExit = (subjectId: string) => {
+      if (!exitPending.value) return
+      if (meta.value?.subjectId === subjectId) {
+        if (
+          progress.value &&
+          !lostConnection.value &&
+          !isRunning.value &&
+          !progress.value.cleanupPending
+        )
+          markTaskAcked(subjectId, meta.value.taskId)
         lifecycle += 1
         stopPolling()
         meta.value = null
         progress.value = null
         lostConnection.value = false
       }
+      drawerVisible.value = false
+      exitPending.value = false
     }
 
     return {
       meta,
       progress,
-      cardVisible,
+      drawerVisible,
+      exitPending,
       finishSeq,
       lostConnection,
       allFeaturesExtracted,
@@ -418,7 +514,8 @@ export const useAiTaskStore = defineStore(
       resume,
       retry,
       stop,
-      closeCard
+      prepareExit,
+      clearForExit
     }
   },
   {

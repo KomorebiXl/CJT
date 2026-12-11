@@ -19,6 +19,7 @@ export const useFunctionPointFailures = (options: {
   const { scConfirm } = useScConfirm()
   const error = ref('')
   let revision = 0
+  let disposed = false
 
   const fetchData = async (params: Record<string, unknown>) => {
     const request = ++revision
@@ -58,6 +59,8 @@ export const useFunctionPointFailures = (options: {
     itemRefs?: string[],
     count?: number
   ) => {
+    if (disposed || aiTaskStore.isBusy || aiTaskStore.progress?.cleanupPending)
+      return
     const subjectId = options.subjectId()
     const sourceTaskId = options.taskId()
     const taskMeta = options.taskMeta()
@@ -105,6 +108,8 @@ export const useFunctionPointFailures = (options: {
     } catch {
       return
     }
+    if (disposed || aiTaskStore.isBusy || aiTaskStore.progress?.cleanupPending)
+      return
     try {
       await aiTaskStore.start(
         {
@@ -127,6 +132,7 @@ export const useFunctionPointFailures = (options: {
     retry('selected', [row.itemRef], 1)
 
   onBeforeUnmount(() => {
+    disposed = true
     revision += 1
   })
 

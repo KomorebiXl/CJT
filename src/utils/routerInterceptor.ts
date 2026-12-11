@@ -23,13 +23,17 @@ import { sessionStorage } from '@/utils/storage'
 
 const whiteList = new Set(['/login'])
 
-const isProjectProcessPath = (path: string) => path.startsWith(PROJECT_PROCESS_PREFIX)
+const isProjectProcessPath = (path: string) =>
+  path.startsWith(PROJECT_PROCESS_PREFIX)
 
 // /redirect/projectProcess/... 是流程页的刷新中转，剥掉前缀后再按流程路径判断，
 // 避免刷新被误判为退出流程作用域而卸载流程路由
-const stripRedirectPrefix = (path: string) => path.replace(/^\/redirect(?=\/)/, '')
+const stripRedirectPrefix = (path: string) =>
+  path.replace(/^\/redirect(?=\/)/, '')
 
-const isProjectProcessRoute = (route: Pick<RouteLocationNormalized, 'fullPath' | 'path'>) => {
+const isProjectProcessRoute = (
+  route: Pick<RouteLocationNormalized, 'fullPath' | 'path'>
+) => {
   return isProjectProcessPath(stripRedirectPrefix(route.fullPath))
 }
 
@@ -45,8 +49,11 @@ export const beforeEach = (router: Router) => {
   })
   router.beforeEach(async (to, _from, next) => {
     const scopeStore = useScopeStore()
-    const { enterProjectProcessScope, leaveProjectProcessScope, switchProjectProcessScope } =
-      useProjectProcessScope()
+    const {
+      enterProjectProcessScope,
+      leaveProjectProcessScope,
+      switchProjectProcessScope
+    } = useProjectProcessScope()
     const isProcess = isProjectProcessRoute(to)
     NProgress.start()
     if (!useGlobalStore().existLoading) {
@@ -97,7 +104,13 @@ export const beforeEach = (router: Router) => {
           _from.fullPath.startsWith(PROJECT_PROCESS_PREFIX) &&
           scopeStore.isProcessCurrent
         ) {
-          leaveProjectProcessScope(router)
+          pageLoader.hide()
+          useGlobalStore().setExistLoading(false)
+          const left = await leaveProjectProcessScope(router)
+          if (!left) {
+            NProgress.done()
+            return next(false)
+          }
           next({ ...to, replace: true })
           return
         }
@@ -119,10 +132,16 @@ export const beforeEach = (router: Router) => {
           isProcess &&
           scopeStore.isProcessCurrent &&
           getProjectIdFromRoute(to) &&
-          getProjectIdFromRoute(to) !== sessionStorage.get(PROCESS_PROJECT_ID_KEY)
+          getProjectIdFromRoute(to) !==
+            sessionStorage.get(PROCESS_PROJECT_ID_KEY)
         ) {
           try {
-            await switchProjectProcessScope(to, router)
+            pageLoader.hide()
+            useGlobalStore().setExistLoading(false)
+            if (!(await switchProjectProcessScope(to, router))) {
+              NProgress.done()
+              return next(false)
+            }
             next({ ...to, replace: true })
             return
           } catch (error) {

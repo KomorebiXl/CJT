@@ -3,6 +3,7 @@ import { useLayoutStore } from '../composables/useLayout'
 import { useUserStore } from '@/store/modules/user-store.ts'
 import { useScopeStore } from '@/store/modules/scope-store.ts'
 import { useProjectProcessScope } from '@/hooks/useProjectProcessScope'
+import { useAiTaskStore } from '@/store/modules/ai-task-store'
 import {
   Expand,
   Fold,
@@ -19,6 +20,7 @@ const router = useRouter()
 const layoutStore = useLayoutStore()
 const userStore = useUserStore()
 const scopeStore = useScopeStore()
+const aiTaskStore = useAiTaskStore()
 const { closeProjectProcess } = useProjectProcessScope()
 
 const breadcrumbs = computed(() => {
@@ -50,9 +52,7 @@ const handleLogout = () => {
 }
 
 // 关闭当前项目流程：恢复原菜单与权限并跳回来源页
-const handleCloseProjectProcess = () => {
-  closeProjectProcess(router)
-}
+const handleCloseProjectProcess = () => closeProjectProcess(router)
 
 // 头像 fallback 首字
 const avatarFallback = computed(() => {
@@ -108,16 +108,21 @@ const handleAvatarError = (e: Event) => {
       </el-breadcrumb>
     </div>
     <div class="header-right">
-      <button
+      <AiTaskFloatCard v-if="scopeStore.isProcessCurrent" />
+      <ScButton
         v-if="scopeStore.isProcessCurrent"
         class="icon-btn"
-        title="关闭项目流程"
-        @click="handleCloseProjectProcess"
+        text
+        :disabled="aiTaskStore.exitPending"
+        :title="
+          aiTaskStore.exitPending ? '正在停止任务并退出…' : '关闭项目流程'
+        "
+        :on-click="handleCloseProjectProcess"
       >
         <el-icon :size="18">
           <CircleClose />
         </el-icon>
-      </button>
+      </ScButton>
       <TestCaseExportTaskEntry />
       <button
         class="icon-btn"

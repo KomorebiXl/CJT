@@ -26,6 +26,7 @@ export const useScopeStore = defineStore('scope', () => {
 
   /** 当前是否处于项目流程作用域（进入时置 true，退出时置 false） */
   const isProcessCurrent = ref(false)
+  const processProjectId = ref('')
 
   /**
    * 当前项目流程的项目标识（编号+名称）：进入/切换作用域时由项目详情缓存回填，
@@ -68,12 +69,14 @@ export const useScopeStore = defineStore('scope', () => {
   const reset = () => {
     contexts.value = []
     isProcessCurrent.value = false
+    processProjectId.value = ''
     processProject.value = null
   }
 
   return {
     contexts,
     isProcessCurrent,
+    processProjectId,
     processProject,
     snapshot,
     pushContext,

@@ -3,11 +3,10 @@ import { getFunctionPointFailuresAPI } from '@/api/projectProcess/testCases-api'
 import { useAiTaskStore } from '@/store/modules/ai-task-store'
 import type { AiTaskMeta } from '@/store/modules/ai-task-meta'
 import type { FunctionPointTaskFailure } from '@/types/projectProcess/testCases'
-import { useRoute } from 'vue-router'
 import { createFunctionPointFailuresConfig } from './functionPointFailures.config'
 import { useFunctionPointFailures } from './useFunctionPointFailures'
+import { usePermission } from '@/components/ScBaseComponents/ScResourcePage/hooks/usePermission'
 
-const visible = defineModel<boolean>({ required: true })
 const props = defineProps<{
   subjectId: string
   taskId: string
@@ -16,11 +15,12 @@ const props = defineProps<{
 }>()
 
 const aiTaskStore = useAiTaskStore()
-const route = useRoute()
-const pageRef = useTemplateRef<PageInstance>('failurePage')
+const pageRef = useTemplateRef<PageInstance>('pageRef')
 const pendingTotal = ref(0)
+const { hasPermission } = usePermission()
 const canRetry = computed(
   () =>
+    hasPermission('acceptance:result:aiTestCase:generate') &&
     !aiTaskStore.isBusy &&
     aiTaskStore.progress?.cleanupPending !== true &&
     aiTaskStore.progress?.status !== 'stopped'
@@ -29,9 +29,7 @@ const { error, fetchData, retry, retryOne } = useFunctionPointFailures({
   subjectId: () => props.subjectId,
   taskId: () => props.taskId,
   taskMeta: () => props.taskMeta,
-  onRetryStarted: () => {
-    visible.value = false
-  }
+  onRetryStarted: () => {}
 })
 
 const load = async (params: Record<string, unknown>) => {
@@ -91,28 +89,19 @@ const retrySelected = () => {
 const retryAll = () => {
   void retry('allPending')
 }
-
-watch(
-  () => route.fullPath,
-  () => {
-    visible.value = false
-  }
-)
 </script>
 
 <template>
-  <ScDialog
-    v-model="visible"
-    class="function-point-failures-dialog"
-    title="功能点提取失败明细"
-    dialog-width="min(1100px, 95vw)"
-    top="5vh"
-    auto-height
-    :show-confirm-button="false"
-  >
-    <p class="failure-scope">{{ scopeLabel }}</p>
+  <section aria-label="功能点提取失败明细">
+    <div class="failure-heading">
+      <div>
+        <h3 class="failure-title">功能点提取失败明细</h3>
+        <p class="failure-scope">{{ scopeLabel }}</p>
+      </div>
+      <span class="failure-count">待处理 {{ pendingTotal }} 项</span>
+    </div>
     <p class="failure-hint">
-      展示本批及重试链中尚未解决的失败项。停止任务按整批作废规则处理；明细仅保留至下一批任务开始或服务重启。
+      展示本批及重试链中尚未解决的失败项。可逐项重试，或勾选多项后批量重试。
     </p>
     <el-alert
       v-if="error"
@@ -142,29 +131,50 @@ watch(
         </template>
       </ScResourcePage>
     </div>
-  </ScDialog>
+  </section>
 </template>
 
 <style scoped lang="scss">
 .failure-scope {
-  margin: 0 0 8px;
+  margin: 4px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.failure-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.failure-title {
+  margin: 0;
   color: var(--el-text-color-primary);
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.failure-count {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  font-size: 12px;
 }
 
 .failure-hint {
   margin: 0 0 12px;
   color: var(--el-text-color-secondary);
+  font-size: 12px;
   line-height: 1.6;
 }
 
 .failure-error {
   margin-bottom: 12px;
-}
-
-:deep(.function-point-failures-dialog .el-dialog__body) {
-  max-height: calc(90vh - 140px);
-  overflow-y: auto;
 }
 
 .failure-list {

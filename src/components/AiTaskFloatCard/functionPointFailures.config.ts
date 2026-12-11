@@ -38,6 +38,7 @@ export const createFunctionPointFailuresConfig = (options: {
       customActionButtons: [
         {
           name: '重试',
+          permission: 'acceptance:result:aiTestCase:generate',
           type: 'primary' as const,
           disabled: options.retryDisabled,
           onClick: options.retryOne
