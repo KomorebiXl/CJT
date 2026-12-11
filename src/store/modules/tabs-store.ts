@@ -37,6 +37,8 @@ export const useTabsStore = defineStore('tabs', () => {
     // 项目流程作用域：固定标签之外只保留当前页，导航即替换、不再追加
     if (useScopeStore().isProcessCurrent) {
       const affixViews = visitedViews.value.filter(v => v.meta?.affix)
+      // 当前页已是固定标签（如流程态残留时落到首页）时直接跳过，避免标签自我复制
+      if (affixViews.some(v => v.path === route.path)) return
       visitedViews.value = [
         ...affixViews,
         { name: route.name as string, path: route.path, meta: route.meta }

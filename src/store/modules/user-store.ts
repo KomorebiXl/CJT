@@ -8,6 +8,10 @@ import {
   generateRandomSymmetricKey
 } from '@/utils/jsencrypt'
 import defaultAvatar from '@/assets/images/defaultAvatar.png'
+import { useScopeStore } from '@/store/modules/scope-store'
+import { useTabsStore } from '@/store/modules/tabs-store'
+import { sessionStorage } from '@/utils/storage'
+import { PROCESS_PROJECT_ID_KEY } from '@/constant/globalVariables'
 
 export const useUserStore = defineStore('user', {
   state: (): UserState => ({
@@ -97,6 +101,12 @@ export const useUserStore = defineStore('user', {
           this.roles = []
           this.permissions = []
           removeToken()
+          // 项目流程内登出会跳过守卫的退出流程分支（无 token 走白名单放行），
+          // 这里统一清理流程作用域与标签栏，避免 isProcessCurrent 残留导致
+          // 下次登录 addView 走置换分支重复追加首页标签
+          useScopeStore().reset()
+          useTabsStore().delAllViews()
+          sessionStorage.remove(PROCESS_PROJECT_ID_KEY)
           resolve(true)
         })
       })
