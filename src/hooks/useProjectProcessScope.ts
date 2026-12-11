@@ -14,6 +14,7 @@ import {
 import { useUserStore } from '@/store/modules/user-store'
 import { useTabsStore } from '@/store/modules/tabs-store'
 import { useAiTaskStore } from '@/store/modules/ai-task-store'
+import { useScConfirm } from '@/hooks/useScConfirmDialog'
 import {
   PROCESS_PROJECT_ID_KEY,
   PROJECT_ID_KEY
@@ -76,7 +77,7 @@ export const useProjectProcessScope = () => {
     if (!scopeStore.isProcessCurrent || !scopeStore.contexts.length) return null
 
     const projectId = sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY)
-    if (!projectId || !useAiTaskStore().prepareExit()) return null
+    if (!projectId || !(await prepareProjectExit(projectId))) return null
 
     const prev = scopeStore.popContext()
     if (!prev) return null
@@ -112,7 +113,7 @@ export const useProjectProcessScope = () => {
     const projectId = getProjectIdFromRoute(to)
     const previousId = sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY)
     if (previousId) {
-      if (!useAiTaskStore().prepareExit()) return false
+      if (!(await prepareProjectExit(previousId))) return false
       useAiTaskStore().clearForExit(previousId)
     }
     sessionStorage.set(PROCESS_PROJECT_ID_KEY, projectId)
@@ -149,4 +150,17 @@ export const useProjectProcessScope = () => {
     switchProjectProcessScope,
     closeProjectProcess
   }
+}
+
+const prepareProjectExit = (projectId: string) => {
+  const { scConfirm } = useScConfirm()
+  return useAiTaskStore().prepareExit(projectId, () =>
+    scConfirm({
+      title: '停止任务并退出项目流程',
+      message:
+        '当前项目有 AI 任务正在运行或等待清理。退出将停止任务，等待正在处理的项结束后作废本批结果，清理完成后再退出。是否继续？',
+      confirmText: '停止并退出',
+      cancelText: '留在当前流程'
+    })
+  )
 }

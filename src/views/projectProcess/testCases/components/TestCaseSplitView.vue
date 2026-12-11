@@ -298,6 +298,8 @@ watch(
 onMounted(async () => {
   await fetchTreeData()
   void fetchDocSetStep()
+  // 进入页面时探测本项目任务，真实范围与版本由服务端快照恢复。
+  await generation.resume()
 })
 </script>
 

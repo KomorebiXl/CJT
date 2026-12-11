@@ -69,7 +69,7 @@ export const createGenerationTaskMeta = (
 
 const projectId = () => sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY)
 
-/** 只编排普通特性批量生成；提交快照与手动停止由 store 管理。 */
+/** 只编排普通特性批量生成；任务轮询、停止、恢复真值仍归 store。 */
 export const useTestCaseGeneration = (options: GenerationOptions) => {
   const store = useAiTaskStore()
   const route = useRoute()
@@ -112,11 +112,11 @@ export const useTestCaseGeneration = (options: GenerationOptions) => {
     if (pending.value) return '准备生成中'
     const p = store.progress
     if (
-      store.statusUnconfirmed &&
+      store.isRunning &&
       matchesCurrentScope.value &&
       p?.taskType !== 'extract'
     ) {
-      return '再次提交生成（上次状态未确认）'
+      return `生成中 ${p?.processed ?? 0}/${p?.total ?? 0}`
     }
     return '生成测试用例'
   })
@@ -217,11 +217,17 @@ export const useTestCaseGeneration = (options: GenerationOptions) => {
     }
   }
 
+  const resume = async () => {
+    const subjectId = projectId()
+    if (subjectId) await store.resume(subjectId)
+  }
+
   return {
     pending,
     disabled,
     buttonText,
     matchesCurrentScope,
-    generate
+    generate,
+    resume
   }
 }

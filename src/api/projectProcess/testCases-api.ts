@@ -68,6 +68,14 @@ export const generateAiTestCaseAPI = (data: TestCaseAiGenerateParams) =>
     data
   })
 
+/** 测试用例-AI 任务进度查询 */
+export const getAiTestCaseProgressAPI = (subjectId: string) =>
+  request.get<DataResponse<TestCaseAiTaskProgress>>({
+    needSubjectId: false,
+    url: `${testCaseResultBaseUrl}/aiTestCase/progress`,
+    params: { subjectId }
+  })
+
 /** 功能点提取失败项，必须绑定项目和本次任务，最多每页 100 条。 */
 export const getFunctionPointFailuresAPI = (
   params: FunctionPointFailureQuery

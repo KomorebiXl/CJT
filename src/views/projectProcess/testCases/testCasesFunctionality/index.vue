@@ -181,6 +181,11 @@ const pickGenerate = (caseType: CaseType) => {
   void generation.generate({ caseType, mode: 'increment' })
 }
 
+// 进入页面时接上本项目进行中的任务（刷新/换设备/他人发起均可恢复进度卡片）
+onMounted(async () => {
+  await generation.resume()
+})
+
 const pageConfig: PageConfig<TestCaseFnSystemData> = {
   searchConfig: { searchbarItems },
   operateConfig: {
@@ -192,11 +197,11 @@ const pageConfig: PageConfig<TestCaseFnSystemData> = {
         get name() {
           const p = aiTaskStore.progress
           if (
-            aiTaskStore.statusUnconfirmed &&
+            aiTaskStore.isRunning &&
             generation.matchesCurrentScope.value &&
             p?.taskType === 'extract'
           ) {
-            return '再次提取功能点（上次状态未确认）'
+            return `提取中 ${p?.processed ?? 0}/${p?.total ?? 0}`
           }
           return '提取功能点'
         },

@@ -1,4 +1,4 @@
-<!--项目流程内任务入口与抽屉；仅展示提交或停止时的状态快照。-->
+<!--项目流程内任务入口与抽屉；收起不清理任务，退出流程统一检查停止状态。-->
 <script setup lang="ts">
 import { MagicStick } from '@element-plus/icons-vue'
 import { useAiTaskStore } from '@/store/modules/ai-task-store'
@@ -7,11 +7,15 @@ import { useTestCaseDownload } from '@/hooks/useTestCaseDownload'
 import TestCaseDownloadDialog from '@/views/projectProcess/testCases/components/TestCaseDownloadDialog.vue'
 import { useScopeStore } from '@/store/modules/scope-store'
 import type { TestCaseDownloadOptions } from '@/types/projectProcess/testCases'
+import { formatTaskTiming } from './taskTiming'
 
 const aiTaskStore = useAiTaskStore()
 const { hasPermission } = usePermission()
 
 const progress = computed(() => aiTaskStore.progress)
+const timingText = computed(() =>
+  progress.value ? formatTaskTiming(progress.value) : ''
+)
 const scopeStore = useScopeStore()
 const currentTask = computed(() =>
   aiTaskStore.meta?.subjectId === scopeStore.processProjectId
@@ -22,8 +26,7 @@ const hasFailures = computed(
   () =>
     currentTask.value?.taskType === 'extract' &&
     (currentTask.value.pendingFailed ?? currentTask.value.failed ?? 0) > 0 &&
-    !!currentTask.value.taskId &&
-    hasPermission('acceptance:result:aiTestCase:generate')
+    !!currentTask.value.taskId
 )
 const drawerSize = computed(() =>
   hasFailures.value ? 'min(1120px, 94vw)' : 'min(600px, 94vw)'
@@ -31,26 +34,27 @@ const drawerSize = computed(() =>
 const entryStatus = computed(() => {
   if (aiTaskStore.exitPending) return '正在退出…'
   if (!currentTask.value) return '暂无任务'
+  if (aiTaskStore.lostConnection) return '进度待确认'
   if (currentTask.value.cleanupPending) return '清理待重试'
-  if (currentTask.value.status === 'running') return '状态未确认'
-  if (currentTask.value.status === 'idle') return '暂无任务'
+  if (currentTask.value.status === 'running') return '进行中'
   if (currentTask.value.status === 'failed' || hasProblem.value) return '需处理'
   if (currentTask.value.status === 'stopped') return '已停止'
   return '已完成'
 })
 watch(
   () => scopeStore.processProjectId,
-  () => {
+  subjectId => {
     aiTaskStore.drawerVisible = false
+    if (subjectId) void aiTaskStore.resume(subjectId)
   },
   { immediate: true }
 )
 
-/** 只按最近一次提交/停止响应展示；异步任务完成情况需到列表核对。 */
+/** 卡片形态：进行中 / 失联 / 完成（含部分失败）/ 失败 / 已停止 */
 const phase = computed(() => {
+  if (aiTaskStore.lostConnection) return 'lost'
   const status = progress.value?.status
-  if (status === 'running') return 'submitted'
-  if (status === 'idle') return 'idle'
+  if (status === 'running') return 'running'
   if (status === 'failed') return 'failed'
   if (status === 'stopped') return 'stopped'
   return 'done'
@@ -69,10 +73,10 @@ const isExtract = computed(() => progress.value?.taskType === 'extract')
 const title = computed(() => {
   const noun = isExtract.value ? '功能点提取' : '测试用例生成'
   switch (phase.value) {
-    case 'submitted':
-      return `AI ${noun}请求已提交`
-    case 'idle':
-      return '当前没有可查询的任务快照'
+    case 'running':
+      return `AI ${noun}中`
+    case 'lost':
+      return '进度暂时无法获取'
     case 'failed':
       return `${noun}任务失败`
     case 'stopped':
@@ -82,16 +86,28 @@ const title = computed(() => {
   }
 })
 
+const progressStatus = computed(() => {
+  if (phase.value === 'failed') return 'exception'
+  if (phase.value === 'lost' || phase.value === 'stopped') return 'warning'
+  if (phase.value === 'done') return hasProblem.value ? 'warning' : 'success'
+  return undefined
+})
+
 const taskStatusClass = computed(() => {
-  if (aiTaskStore.exitPending || progress.value?.cleanupPending)
+  if (
+    aiTaskStore.exitPending ||
+    aiTaskStore.lostConnection ||
+    progress.value?.cleanupPending
+  )
     return 'is-warning'
-  if (phase.value === 'submitted') return 'is-warning'
+  if (phase.value === 'running') return 'is-running'
   if (phase.value === 'failed' || hasProblem.value) return 'is-danger'
   if (phase.value === 'stopped') return 'is-stopped'
   return 'is-success'
 })
 
-/** 手动请求停止；不通过进度查询等待最终清理结果。 */
+/** 停止：点击即发停止请求（无二次确认——确认期间的生成会随停止作废，犹豫即浪费；
+ *  误触代价=重新生成，可接受；在途调用（≤并发数）跑完后完全停止） */
 const handleStop = () => aiTaskStore.stop()
 
 // ---- 下载用例文档（2026-12-04 契约）：项目与范围只取任务元数据，不被当前页面覆盖；版本可重选（初始=任务生成版本），选择不回写元数据 ----
@@ -194,13 +210,16 @@ watch(downloadTaskKey, () => {
     </div>
     <el-alert
       v-if="aiTaskStore.exitPending"
-      title="正在退出项目流程，后台任务继续由服务端执行"
+      title="正在检查退出条件；确认停止后将等待在途项结束及本批清理完成"
       type="warning"
       :closable="false"
     />
     <section v-if="currentTask && progress" class="ai-task-card">
       <div class="ai-task-card__header">
-        <div class="ai-task-card__icon-wrap">
+        <div
+          class="ai-task-card__icon-wrap"
+          :class="{ 'is-running': phase === 'running' }"
+        >
           <el-icon class="ai-task-card__icon"><MagicStick /></el-icon>
         </div>
         <div class="ai-task-card__heading">
@@ -212,6 +231,29 @@ watch(downloadTaskKey, () => {
         <span class="ai-task-card__status" :class="taskStatusClass">
           {{ entryStatus }}
         </span>
+      </div>
+
+      <div class="ai-task-card__progress">
+        <div class="ai-task-card__progress-heading">
+          <span>处理进度</span>
+          <strong>
+            {{ progress.processed ?? 0 }}
+            <span>/ {{ progress.total ?? 0 }}</span>
+          </strong>
+        </div>
+        <el-progress
+          :percentage="aiTaskStore.percent"
+          :status="progressStatus"
+          :stroke-width="14"
+          striped
+          :striped-flow="phase === 'running'"
+          :indeterminate="phase === 'running' && !progress.total"
+          :show-text="false"
+        />
+        <div class="ai-task-card__progress-caption">
+          <span>{{ aiTaskStore.percent }}% 完成</span>
+          <span v-if="timingText">{{ timingText }}</span>
+        </div>
       </div>
 
       <div class="ai-task-card__stats">
@@ -234,10 +276,12 @@ watch(downloadTaskKey, () => {
       </div>
 
       <div class="ai-task-card__tip" :class="taskStatusClass">
-        <template v-if="phase === 'submitted'"
-          >请求已提交；当前仅展示提交或停止时的快照。请到对应列表刷新查看结果，关闭项目流程不会停止后台任务。</template
+        <template v-if="phase === 'running'"
+          >可以继续流程内的其他操作，任务进度将同步到顶部入口</template
         >
-        <template v-else-if="phase === 'idle'">请到对应列表核对结果。</template>
+        <template v-else-if="phase === 'lost'"
+          >任务可能仍在后台执行，网络恢复后可重试</template
+        >
         <template v-else-if="phase === 'failed'">{{
           progress.message || '请稍后重试'
         }}</template>
@@ -274,6 +318,14 @@ watch(downloadTaskKey, () => {
         >
           重试作废
         </ScButton>
+        <ScButton
+          v-if="phase === 'lost' && !progress.cleanupPending"
+          size="small"
+          text
+          :on-click="() => aiTaskStore.retry()"
+        >
+          重试
+        </ScButton>
         <!-- 点击先选下载版本/内容（任务范围不可改），确认后走公共下载 hook -->
         <ScButton
           v-if="canDownload"
@@ -284,13 +336,13 @@ watch(downloadTaskKey, () => {
           下载用例文档
         </ScButton>
         <ScButton
-          v-if="phase === 'submitted' && !progress.cleanupPending"
+          v-if="phase === 'running'"
           size="small"
           type="danger"
           plain
           title="停止并作废本批已生成内容（在途项跑完后生效），再次生成将从头开始"
           :disabled="
-            aiTaskStore.isBusy ||
+            aiTaskStore.exitPending ||
             !hasPermission('acceptance:result:aiTestCase:generate')
           "
           :on-click="handleStop"
