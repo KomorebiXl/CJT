@@ -130,14 +130,14 @@ export const useTestCaseFlatButtons = (options: {
           (p?.subFeature || '') === (options.subFeature() || '') &&
           (p?.subsystem || '') === (options.subsystemId() || '')
         const showTaskProgress =
-          aiTaskStore.isRunning &&
+          aiTaskStore.statusUnconfirmed &&
           sameScope &&
           ((btn.id === 'extractAll' && p?.taskType === 'extract') ||
             (btn.id === 'generateDocSet' && p?.taskType !== 'extract'))
         return {
           ...btn,
           name: showTaskProgress
-            ? `${p?.taskType === 'extract' ? '提取' : '生成'}中 ${p?.processed ?? 0}/${p?.total ?? 0}`
+            ? `${p?.taskType === 'extract' ? '提取' : '生成'}请求处理中`
             : btn.id === 'generateAll'
               ? options.generationText()
               : btn.name,

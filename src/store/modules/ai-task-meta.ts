@@ -7,7 +7,7 @@ import type {
 export const INSUFFICIENT_SCOPE_LABEL =
   '任务范围信息不足，请回原范围选择版本下载'
 
-/** 任务元信息：刷新页面后据此恢复轮询与「下载用例文档」入口（存 sessionStorage）。
+/** 任务元信息：保存本会话提交/停止快照的范围及「下载用例文档」入口。
  *  downloadParams 只承载项目与范围 + 生成版本（detail/simple），供下载弹窗取默认版本；
  *  实际下载参数由用户本次选择构建，此处旧版本/导出模式不得污染。 */
 export type AiTaskMeta = {

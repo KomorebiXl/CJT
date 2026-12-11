@@ -33,9 +33,7 @@ const steps = computed<StepItems>(() => [
     title: '提取功能点',
     desc: [
       '对当前项目全部普通特性、全部子系统统一提取功能点，无需逐个进入特性页面。',
-      workflow.extractionComplete.value
-        ? '全部特性功能点已提取完成，可以继续生成测试用例。'
-        : '请等待全部提取成功后再执行第三步；失败或停止时，可重新提取补齐。用户文档集、性能效率沿用专用规则。'
+      '提交后请到特性页面刷新并核对提取结果，再执行第三步；生成时由服务端校验提取是否完成。用户文档集、性能效率沿用专用规则。'
     ],
     permission: 'acceptance:result:aiTestCase:generate',
     action: {

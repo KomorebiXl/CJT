@@ -1,10 +1,10 @@
 # 前端测试用例模块：逐文件逻辑与调用链
 
-分析日期：2026-11-23。分析对象是当前工作区已经保存的源码，包含已有的本地改动；不是仅分析 Git HEAD。本文只解释前端可确认的行为，后端实际处理与菜单数据仍以服务端为准。未运行页面、调用接口或执行构建。
+分析日期：2026-11-23；任务查询行为于 2026-12-11 更新。分析对象是当前工作区已经保存的源码，包含已有的本地改动；不是仅分析 Git HEAD。本文只解释前端可确认的行为，后端实际处理与菜单数据仍以服务端为准。未运行页面、调用接口或执行构建。
 
 ## 1. 模块解决什么问题
 
-这是项目流程中的业务测试用例管理模块。它把项目的测试项组织成树，支持提取功能点、人工评审功能点、生成 AI 用例、查看详细版用例、下载 Word，以及管理异步任务进度。
+这是项目流程中的业务测试用例管理模块。它把项目的测试项组织成树，支持提取功能点、人工评审功能点、生成 AI 用例、查看详细版用例、下载 Word，以及查看本会话提交/停止时的任务快照。
 
 主线是：
 
@@ -14,21 +14,21 @@
   → 加载测试项树，选中测试项
   → 提取功能点 → 人工编辑并保存
   → 选择详细版/常规版 → 提交生成任务
-  → 全局轮询任务，完成后刷新页面
+  → 后台执行，前端显示提交快照；到对应列表刷新核对结果
   → 查看详细版或下载对应版本 Word
 ```
 
 范围、版本和执行模式是三个不同维度：
 
-| 维度 | 字段 | 含义 |
-| --- | --- | --- |
-| 项目 | `subjectId` | 当前流程项目；来自项目流程上下文 |
-| 批量范围 | `scope: 'allFeatures'` | 全项目九特性；普通特性与两个特殊特性分别处理 |
-| 特性范围 | `feature` | `1` 功能性，`2..7` 普通非功能特性，`8` 用户文档集，`9` 性能效率 |
-| 子特性 | `subFeature` | 功能性使用固定 `'1'`，其他特性页通常不限定 |
-| 子系统 | `subsystem` | 不传表示未限定子系统；功能性详情传所选子系统 ID |
-| 用例版本 | `caseType` | `detail` 详细版，`simple` 常规版 |
-| 执行模式 | `mode` | `increment` 增量，`overwrite` 覆盖 |
+| 维度     | 字段                   | 含义                                                            |
+| -------- | ---------------------- | --------------------------------------------------------------- |
+| 项目     | `subjectId`            | 当前流程项目；来自项目流程上下文                                |
+| 批量范围 | `scope: 'allFeatures'` | 全项目九特性；普通特性与两个特殊特性分别处理                    |
+| 特性范围 | `feature`              | `1` 功能性，`2..7` 普通非功能特性，`8` 用户文档集，`9` 性能效率 |
+| 子特性   | `subFeature`           | 功能性使用固定 `'1'`，其他特性页通常不限定                      |
+| 子系统   | `subsystem`            | 不传表示未限定子系统；功能性详情传所选子系统 ID                 |
+| 用例版本 | `caseType`             | `detail` 详细版，`simple` 常规版                                |
+| 执行模式 | `mode`                 | `increment` 增量，`overwrite` 覆盖                              |
 
 详细版按功能点拆分用例，常规版按测试项合并功能点。版本选择框明确说明：页面详情展示详细版，常规版生成后下载查看。增量/覆盖的跳过与替换语义由前端确认文案及接口约定表达，真正执行在后端。
 
@@ -107,7 +107,7 @@ flowchart TD
 5. **生成**：选择版本后 `generation.generate({caseType, mode:'increment'})`，提交与异步保护集中在 hook。
 6. **下载**：`handleDownloadTestCases` 下载当前项目全部功能性子系统的指定版本；下载版本框额外允许 `all`，交给 `useAllTestCasesDownload` 下载九特性详细版。
 7. **配置驱动渲染**：`pageConfig` 声明工具栏和行操作；按钮文案、禁用状态用 getter 读取最新任务状态。`ScResourcePage` 承担列表获取、搜索、刷新、树渲染。
-8. **任务联动**：监听 `finishSeq`，若任务属于当前项目则刷新子系统树；挂载时 `generation.resume()` 恢复任务。
+8. **任务联动**：提交/停止响应已经明确为终态时递增 `finishSeq` 并刷新当前项目列表；异步提交后需刷新列表核对结果。挂载时不探测任务。
 
 关键位置：范围 34 行；完成后刷新 39 行；搜索/列 51 行；选系统 60 行；提取 82 行；下载 127 行；配置 178 行；模板 266 行。
 
@@ -156,16 +156,16 @@ flowchart TD
 
 **职责**：将特性码 `2..9` 映射为中文名称，供入口校验、标题和操作文案使用。
 
-| 码 | 名称 | 共享容器中的处理 |
-| --- | --- | --- |
-| 2 | 信息安全性 | 普通功能点提取、生成、下载 |
-| 3 | 兼容性 | 同上 |
-| 4 | 可靠性 | 同上 |
-| 5 | 易用性 | 同上 |
-| 6 | 可移植性 | 同上 |
-| 7 | 维护性 | 同上 |
-| 8 | 用户文档集 | 整特性步骤生成与专用文档下载 |
-| 9 | 性能效率 | 展示与下载，页面没有 AI 提取/生成按钮 |
+| 码  | 名称       | 共享容器中的处理                      |
+| --- | ---------- | ------------------------------------- |
+| 2   | 信息安全性 | 普通功能点提取、生成、下载            |
+| 3   | 兼容性     | 同上                                  |
+| 4   | 可靠性     | 同上                                  |
+| 5   | 易用性     | 同上                                  |
+| 6   | 可移植性   | 同上                                  |
+| 7   | 维护性     | 同上                                  |
+| 8   | 用户文档集 | 整特性步骤生成与专用文档下载          |
+| 9   | 性能效率   | 展示与下载，页面没有 AI 提取/生成按钮 |
 
 映射表只负责名称，真正的分支判断位于 `TestCaseSplitView`。
 
@@ -222,7 +222,7 @@ flowchart TD
 - `currentRow` + `dynamicData` → `CaseDetailPanel`。
 - 详情 `saved/regenerated` → 重查树；详情公开方法用于保存检查和功能点刷新。
 - 任务完成 `finishSeq` → 同项目时重查树、功能点、文档集步骤。
-- 挂载时取数据并恢复全局任务；卸载会使待提交操作的上下文失效，但不会停止已交给全局 store 的任务。
+- 挂载时只取页面数据，不恢复任务；卸载会使待提交操作的上下文失效，但不会停止后台任务。
 
 **特性分支**：普通 `1..7` 展示提取/重提/生成/重生/下载；`8` 展示文档集生成/下载并附整特性步骤卡；`9` 主要展示下载。8/9 给详情传 `hideAiActions`，隐藏行级 AI 操作与功能点编辑面板。
 
@@ -323,7 +323,7 @@ flowchart TD
 
 源码：[范围生成流程](D:/project/rebuild_project/src/views/projectProcess/testCases/useTestCaseGeneration.ts:21)。这是建议重点阅读的第三个文件。
 
-**职责**：统一普通特性 `1..7` 的生成流程，供功能性首页与共享容器使用；轮询由全局 store 负责。
+**职责**：统一普通特性 `1..7` 的生成流程，供功能性首页与共享容器使用；store 仅保存提交/停止响应，不查询进度。
 
 **辅助类型/函数**：
 
@@ -334,7 +334,7 @@ flowchart TD
 - `generationScopeParams/generationScopeName`：统一接口范围与文案。
 - `createGenerationTaskMeta`：统一任务卡信息、下载范围、文件名。
 
-**返回状态**：`pending/disabled/buttonText/matchesCurrentScope/generate/resume`。disabled 合并提交状态、全局忙碌、清理等待、范围有效性与生成权限。
+**返回状态**：`pending/disabled/buttonText/matchesCurrentScope/generate`。disabled 合并提交状态、全局忙碌、清理等待、范围有效性与生成权限。
 
 **`generate({caseType,mode})` 的顺序**：
 
@@ -348,7 +348,7 @@ flowchart TD
 8. `store.start(params,meta)`，返回 submitted/cancelled/blocked/failed。
 9. finally 解锁；已被请求层处理的业务错误避免重复弹窗。
 
-`watch(route.fullPath,scope)` 与 `onScopeDispose` 共同使过期操作失效。`resume()` 根据当前项目请求全局恢复。
+`watch(route.fullPath,scope)` 与 `onScopeDispose` 共同使过期操作失效。不自动恢复后台任务。
 
 ### 5.2 `useAllTestCasesWorkflow.ts`
 
@@ -356,13 +356,13 @@ flowchart TD
 
 **职责**：为测试指引提供项目全部特性的提取与生成。发一个项目级请求，由服务端编排。
 
-- 状态：`pending` 记录 extract/generate，`restoring` 记录资格恢复中。
-- `extractionComplete` 来自 `store.allFeaturesExtracted[subjectId]`；由服务端进度响应同步，不由前端简单数完成项。
-- `disabled` 汇总恢复中、本地提交、全局任务、清理等待、项目与权限；`generationDisabled` 再要求全特性提取完成。
+- 状态：`pending` 记录本地 extract/generate 提交中。
+- 全特性提取资格由后端生成接口校验，不再依赖进度响应判断。
+- `disabled` 汇总本地提交、在途任务请求、已知清理等待、项目与权限；`generationDisabled` 复用该状态。异步快照不会长期锁住按钮。
 - `buttonText(kind)` 仅当任务项目、scope、taskType 均匹配时显示处理数量。
 - `submit(kind,caseType)` 捕获项目/revision，取详情、确认，再核对上下文、权限与资格，最终 `store.start({subjectId,scope:'allFeatures',mode:'increment',caseType?},meta,kind)`。
 - 提取任务不提供文档下载参数；生成任务绑定所选版本和全部特性范围。
-- 挂载和 projectId query 变化时 `restore()` 调 store.resume，刷新提取资格；卸载使待提交动作失效。
+- 挂载和路由变化不再探测任务；卸载使待提交动作失效。
 
 当前总流程固定增量模式，没有在前端逐个子系统、逐个特性循环请求。
 
@@ -391,24 +391,23 @@ flowchart TD
 
 除子系统接口外，下表路径均相对于 `/asset/acceptance/result`：
 
-| 导出函数 | 方法与路径 | 调用角色 |
-| --- | --- | --- |
-| `getTestCaseFnSystemListAPI` | GET `/ras/subsystem/list` | 功能性首页子系统树 |
-| `getTestCaseFnItemListAPI` | GET `/list` | 共享容器测试项树 |
-| `regenerateAiTestCaseAPI` | POST `/aiTestCase/regenerate` | 右侧单项同步生成 |
-| `generateAiTestCaseAPI` | POST `/aiTestCase/generate` | 全局 store 启动异步生成 |
-| `getAiTestCaseProgressAPI` | GET `/aiTestCase/progress` | 全局 store 轮询与恢复 |
-| `getFunctionPointFailuresAPI` | GET `/aiTestCase/failures` | 提取失败快照弹窗 |
-| `stopAiTestCaseAPI` | POST `/aiTestCase/stop` | 全局任务停止/清理 |
-| `generateDocSetAPI` | POST `/aiTestCase/generateDocSet` | 文档集步骤生成 |
-| `getDocSetAPI` | GET `/aiTestCase/docSet` | 文档集步骤读取 |
-| `downloadAiTestCaseAPI` | GET `/aiTestCase/download` | 各范围 Word 下载 |
-| `extractFunctionPointsAPI` | POST `/aiTestCase/extractFunctionPoints` | 全局 store 异步提取 |
-| `extractFunctionPointsSyncAPI` | POST `/aiTestCase/functionPoints/extractSync` | 功能点面板单项同步提取 |
-| `getFunctionPointsAPI` | GET `/aiTestCase/functionPoints` | 当前项功能点清单 |
-| `saveFunctionPointsAPI` | PUT `/aiTestCase/functionPoints` | 完整功能点清单评审保存 |
+| 导出函数                       | 方法与路径                                    | 调用角色                |
+| ------------------------------ | --------------------------------------------- | ----------------------- |
+| `getTestCaseFnSystemListAPI`   | GET `/ras/subsystem/list`                     | 功能性首页子系统树      |
+| `getTestCaseFnItemListAPI`     | GET `/list`                                   | 共享容器测试项树        |
+| `regenerateAiTestCaseAPI`      | POST `/aiTestCase/regenerate`                 | 右侧单项同步生成        |
+| `generateAiTestCaseAPI`        | POST `/aiTestCase/generate`                   | 全局 store 启动异步生成 |
+| `getFunctionPointFailuresAPI`  | GET `/aiTestCase/failures`                    | 提取失败快照弹窗        |
+| `stopAiTestCaseAPI`            | POST `/aiTestCase/stop`                       | 全局任务停止/清理       |
+| `generateDocSetAPI`            | POST `/aiTestCase/generateDocSet`             | 文档集步骤生成          |
+| `getDocSetAPI`                 | GET `/aiTestCase/docSet`                      | 文档集步骤读取          |
+| `downloadAiTestCaseAPI`        | GET `/aiTestCase/download`                    | 各范围 Word 下载        |
+| `extractFunctionPointsAPI`     | POST `/aiTestCase/extractFunctionPoints`      | 全局 store 异步提取     |
+| `extractFunctionPointsSyncAPI` | POST `/aiTestCase/functionPoints/extractSync` | 功能点面板单项同步提取  |
+| `getFunctionPointsAPI`         | GET `/aiTestCase/functionPoints`              | 当前项功能点清单        |
+| `saveFunctionPointsAPI`        | PUT `/aiTestCase/functionPoints`              | 完整功能点清单评审保存  |
 
-同步生成和同步提取按 `aiSyncTimeout(count)` 设置长超时：数量约束到 1..10 后，每项按 20 分钟计算。这是前端等待上限配置，不能据此断言服务端本次一定重试多少次。异步启动、进度、停止、下载等接口使用显式 subjectId，设置 `needSubjectId:false`，避免请求层用当前项目覆盖已绑定的任务归属。
+同步生成和同步提取按 `aiSyncTimeout(count)` 设置长超时：数量约束到 1..10 后，每项按 20 分钟计算。这是前端等待上限配置，不能据此断言服务端本次一定重试多少次。异步启动、停止、下载等接口使用显式 subjectId，设置 `needSubjectId:false`，避免请求层用当前项目覆盖已绑定的任务归属。
 
 项目归属还有一层容易漏读的逻辑：[请求拦截器](D:/project/rebuild_project/src/utils/request/interceptors.ts:12) 默认向 GET 参数或普通请求体注入当前流程的 `subjectId`；普通对象中同名字段会被当前项目值覆盖。子系统/测试项查询、单项同步生成/提取、功能点查询/保存依赖这层默认注入；全局异步任务相关接口关闭注入，确保切换页面或项目后仍使用任务绑定的原项目。
 
@@ -418,19 +417,19 @@ flowchart TD
 
 **职责**：定义模块共同理解的数据结构，只有类型声明，没有运行时业务操作。
 
-| 类型组 | 内容与作用 |
-| --- | --- |
-| `TestCaseFnSystemSearchParams/TestCaseFnSystemData` | 子系统搜索、名称、未完成数、子树 |
-| `TestCaseFnItemSearchParams/TestCaseFnItemResult` | 测试项搜索及树节点；原始说明、步骤、测试记录、动态字段、aiExpansion |
-| `TestCaseFnItemListResponse` | 测试项 result.rows 与动态附件字段 files |
-| `TestCaseAiDataRow/TestCaseAiCase/TestCaseAiExpansion` | 输入/预期数据行、按功能点的用例、AI 扩写结果；兼容旧扁平结构 |
-| `TestCaseAiRegenerateParams/Item` | 单项或小批量 resultIds 与每项结果状态 |
-| `TestCaseAiGenerateParams` | 项目、范围、模式、版本 |
-| `TestCaseAiDocSetGenerateParams/Record` | 文档集任务输入与整特性步骤记录 |
-| `TestCaseAiTaskProgress` | taskId、归属范围、状态、进度、计数、失败数、清理等待、全特性提取资格 |
-| `FunctionPointTaskFailure/Query/Page` | 绑定项目与任务的失败明细分页快照 |
-| `AiFunctionPoint/AiFunctionPointReviewParams` | 功能点、剔除原因、状态、顺序、expectedIds 与完整保存清单 |
-| `TestCaseAiDownloadParams` | 项目、范围、用例版本 |
+| 类型组                                                 | 内容与作用                                                           |
+| ------------------------------------------------------ | -------------------------------------------------------------------- |
+| `TestCaseFnSystemSearchParams/TestCaseFnSystemData`    | 子系统搜索、名称、未完成数、子树                                     |
+| `TestCaseFnItemSearchParams/TestCaseFnItemResult`      | 测试项搜索及树节点；原始说明、步骤、测试记录、动态字段、aiExpansion  |
+| `TestCaseFnItemListResponse`                           | 测试项 result.rows 与动态附件字段 files                              |
+| `TestCaseAiDataRow/TestCaseAiCase/TestCaseAiExpansion` | 输入/预期数据行、按功能点的用例、AI 扩写结果；兼容旧扁平结构         |
+| `TestCaseAiRegenerateParams/Item`                      | 单项或小批量 resultIds 与每项结果状态                                |
+| `TestCaseAiGenerateParams`                             | 项目、范围、模式、版本                                               |
+| `TestCaseAiDocSetGenerateParams/Record`                | 文档集任务输入与整特性步骤记录                                       |
+| `TestCaseAiTaskProgress`                               | taskId、归属范围、状态、进度、计数、失败数、清理等待、全特性提取资格 |
+| `FunctionPointTaskFailure/Query/Page`                  | 绑定项目与任务的失败明细分页快照                                     |
+| `AiFunctionPoint/AiFunctionPointReviewParams`          | 功能点、剔除原因、状态、顺序、expectedIds 与完整保存清单             |
+| `TestCaseAiDownloadParams`                             | 项目、范围、用例版本                                                 |
 
 重要结构：`TestCaseFnItemResult → child[]` 表示树；`TestCaseFnItemResult → aiExpansion → cases[] → dataRows[]` 表示详细版用例内容。功能点清单通过 resultId 单独查询，不等同于 aiExpansion.cases。
 
@@ -440,34 +439,23 @@ flowchart TD
 
 源码：[全局 AI 任务状态](D:/project/rebuild_project/src/store/modules/ai-task-store.ts:196)。它是整个批量任务链路的中心。
 
-**状态**：`meta` 任务归属/范围/下载信息，`progress` 服务端进度，`cardVisible`，`finishSeq` 完成序号，`lostConnection`，`downloading`，`allFeaturesExtracted` 项目资格表；内部维护 timer、连续失败次数、生命周期版本、提交/停止锁。
+**状态**：`meta` 为本会话任务归属/范围/下载信息，`progress` 为提交或停止响应快照；另有 `drawerVisible`、`finishSeq`、`statusUnconfirmed` 和提交/停止/退出锁。
 
-**方法**：
+- `start(params,meta,kind)`：拒绝本地请求处理中或已知清理等待时的新提交；按 kind 调生成、提取、失败项重试或文档集接口。响应为 running 时仅提示已提交，不查询进度、不认定完成，也不长期锁住按钮；同项目后台任务互斥由后端校验。
+- `stop()`：仅在用户手动操作时调用停止接口，running 表示已请求停止，最终停止及清理由后台自行执行。明确终态才递增 `finishSeq`；清理失败可以重试作废。
+- `prepareExit()`：仅检查当前浏览器是否有提交/停止请求在途。没有在途请求即允许退出，不探测后台任务，也不自动停止。
+- `clearForExit(subjectId)`：清理对应项目的本地快照和抽屉。后台任务继续执行。
+- 已移除轮询、刷新恢复、进度重试、任务元信息持久化和进度响应驱动的提取资格缓存。刷新浏览器后不恢复任务卡，结果需要到特性列表核对。
 
-- `start(params,meta,kind)`：拒绝提交/停止中、运行中或 cleanupPending 的新任务；kind 分流到生成、提取或文档集接口；规范化任务元信息；运行中启动轮询，已经终态则通知完成。
-- `poll()`：请求完成后再用 setTimeout 排下一次，间隔 2000ms，避免慢接口造成并发轮询。按 lifecycle 与项目过滤旧响应，running 继续，其他状态结束并递增 finishSeq。轮询中收到 idle 会以前端失败提示任务记录丢失。
-- 连续 5 次进度查询失败后停止轮询，标记失联；并不据此认定后台任务已取消。
-- `resume(subjectId)`：向服务端探测恢复。另一个项目仍有活动任务时只读新项目提取资格，不替换正在追踪的任务。对已知晓的终态不重复弹卡。
-- `retry()`：失联后重启进度轮询。
-- `stop()`：调用停止接口；根据返回继续等收尾或通知完成。前端文案明确停止会作废本批内容，不是支持从原位置续跑的暂停。
-- `download()`：使用任务自身已绑定的下载范围与版本；范围不足时要求回原页面选择版本。
-- `closeCard()`：运行中通常只收起卡片；终态登记已知晓并清理任务状态，失联关闭不登记终态知晓。
-
-**持久化**：Pinia persist 只将 meta 存到 sessionStorage（500 行），刷新后再查服务端恢复进度。额外的任务标签和终态已知晓登记存 localStorage。不要把持久化 meta 理解为进度也完整持久化。
-
-**`resolveAiTaskMeta`**：优先信任务快照/本次提交参数恢复范围、版本与下载信息；不会依据当前页面猜测旧任务范围。提取任务没有版本下载语义。
-
-这是当前前端 store 实例追踪一个活动任务的设计；不能仅凭前端实现推断服务端在所有用户、所有浏览器中也只允许一个任务。
+**`resolveAiTaskMeta`**：按提交/停止快照与本次提交参数解析范围、版本与下载信息；提取任务没有版本下载语义。
 
 ### 7.2 `src/components/AiTaskFloatCard/index.vue`
 
 源码：[全局任务浮卡](D:/project/rebuild_project/src/components/AiTaskFloatCard/index.vue:1)。
 
-**职责**：将 store 状态转为全局任务 UI，展示范围、处理进度、成功/降级/失败统计、失联与清理提示，提供停止、轮询重试、下载、收起等操作，并在提取失败时打开任务失败快照。
+**职责**：展示本会话提交/停止响应的范围和计数快照，保留手动停止与明确终态的下载入口，以及提取失败明细。项目切换仅收起抽屉，不请求进度。
 
-它挂在布局组件而非某个测试用例页，所以用户切换菜单时任务监控仍存在。具体业务请求和定时器仍由 store 承担。
-
-逻辑分为：订阅 store 与冻结失败查询上下文（8 行）、把进度映射为 running/lost/failed/stopped/done 五种显示阶段并计算标题颜色（25 行）、判断下载入口资格（71 行）、挂载恢复任务（81 行）、模板按阶段展示操作（88 行）。下载要求非提取任务、有可信下载参数、已完成且 total>0，并有下载权限；提取失败明细入口要求失败数>0、taskId 存在且有生成权限。失联“重试”恢复轮询，“重试作废”重新请求停止清理，均不会重新生成失败项。
+异步快照显示“状态未确认”，不展示百分比或承诺自动刷新；提示到对应列表核对结果。取消进度重试入口，停止返回 running 时仍提示后台收尾未确认。退出不会停止后台任务。下载仅在明确完成、范围可信且具有下载权限时提供；平时可从页面下载入口获取现有结果。
 
 ### 7.3 `src/components/AiTaskFloatCard/FunctionPointFailuresDialog.vue`
 
@@ -481,22 +469,22 @@ flowchart TD
 
 ### 7.4 路由、项目、通用 UI 支撑文件
 
-| 文件 | 与模块的连接 |
-| --- | --- |
-| [useProjectProcessScope.ts](D:/project/rebuild_project/src/hooks/useProjectProcessScope.ts:40) | 进入/切换项目时确定 projectId、写流程项目键、准备详情与权限、拉项目菜单 |
-| [router-store.ts](D:/project/rebuild_project/src/store/modules/router-store.ts:174) | `/getRouters` 拉项目菜单，按后端 component 路径动态加载 views 并挂到 projectProcess |
-| [routeQuery.ts](D:/project/rebuild_project/src/utils/routeQuery.ts:5) | 从菜单 component 字符串拆出路径及 feature 等 query |
-| [SidebarMenuItem.vue](D:/project/rebuild_project/src/layout/components/SidebarMenuItem.vue:72) | 把菜单 query 带到实际导航，使共用特性页拿到 feature |
-| [processProject.ts](D:/project/rebuild_project/src/utils/processProject.ts:41) | 当前流程项目详情的缓存读取与查询，减少重复请求 |
-| [globalVariables.ts](D:/project/rebuild_project/src/constant/globalVariables.ts:6) | 定义项目 id/详情等上下文键 |
-| [layout/index.vue](D:/project/rebuild_project/src/layout/index.vue:20) | 全局挂载 AiTaskFloatCard |
-| [ScResourcePage/index.vue](D:/project/rebuild_project/src/components/ScBaseComponents/ScResourcePage/index.vue:30) | 功能性首页的通用列表、搜索、刷新和配置驱动页面 |
-| [OperateButtonGroup.vue](D:/project/rebuild_project/src/views/projectProcess/components/OperateButtonGroup.vue:1) | 共享容器的扁平按钮及权限驱动渲染 |
-| [StepGuide/index.vue](D:/project/rebuild_project/src/views/projectProcess/components/StepGuide/index.vue:1) | 测试指引四步的展示与操作承载 |
-| [file.ts](D:/project/rebuild_project/src/utils/file.ts:1) | 下载响应保存为浏览器文件 |
-| [request/interceptors.ts](D:/project/rebuild_project/src/utils/request/interceptors.ts:12) | 注入 token 与默认项目归属；任务接口以 needSubjectId:false 保留显式归属 |
-| [usePermission.ts](D:/project/rebuild_project/src/components/ScBaseComponents/ScResourcePage/hooks/usePermission.ts:5) | 按当前权限集决定生成、下载等按钮能力 |
-| [useScConfirmDialog.ts](D:/project/rebuild_project/src/hooks/useScConfirmDialog.ts:1) | 提供生成、覆盖、放弃草稿等确认交互 |
+| 文件                                                                                                                   | 与模块的连接                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| [useProjectProcessScope.ts](D:/project/rebuild_project/src/hooks/useProjectProcessScope.ts:40)                         | 进入/切换项目时确定 projectId、写流程项目键、准备详情与权限、拉项目菜单             |
+| [router-store.ts](D:/project/rebuild_project/src/store/modules/router-store.ts:174)                                    | `/getRouters` 拉项目菜单，按后端 component 路径动态加载 views 并挂到 projectProcess |
+| [routeQuery.ts](D:/project/rebuild_project/src/utils/routeQuery.ts:5)                                                  | 从菜单 component 字符串拆出路径及 feature 等 query                                  |
+| [SidebarMenuItem.vue](D:/project/rebuild_project/src/layout/components/SidebarMenuItem.vue:72)                         | 把菜单 query 带到实际导航，使共用特性页拿到 feature                                 |
+| [processProject.ts](D:/project/rebuild_project/src/utils/processProject.ts:41)                                         | 当前流程项目详情的缓存读取与查询，减少重复请求                                      |
+| [globalVariables.ts](D:/project/rebuild_project/src/constant/globalVariables.ts:6)                                     | 定义项目 id/详情等上下文键                                                          |
+| [layout/index.vue](D:/project/rebuild_project/src/layout/index.vue:20)                                                 | 全局挂载 AiTaskFloatCard                                                            |
+| [ScResourcePage/index.vue](D:/project/rebuild_project/src/components/ScBaseComponents/ScResourcePage/index.vue:30)     | 功能性首页的通用列表、搜索、刷新和配置驱动页面                                      |
+| [OperateButtonGroup.vue](D:/project/rebuild_project/src/views/projectProcess/components/OperateButtonGroup.vue:1)      | 共享容器的扁平按钮及权限驱动渲染                                                    |
+| [StepGuide/index.vue](D:/project/rebuild_project/src/views/projectProcess/components/StepGuide/index.vue:1)            | 测试指引四步的展示与操作承载                                                        |
+| [file.ts](D:/project/rebuild_project/src/utils/file.ts:1)                                                              | 下载响应保存为浏览器文件                                                            |
+| [request/interceptors.ts](D:/project/rebuild_project/src/utils/request/interceptors.ts:12)                             | 注入 token 与默认项目归属；任务接口以 needSubjectId:false 保留显式归属              |
+| [usePermission.ts](D:/project/rebuild_project/src/components/ScBaseComponents/ScResourcePage/hooks/usePermission.ts:5) | 按当前权限集决定生成、下载等按钮能力                                                |
+| [useScConfirmDialog.ts](D:/project/rebuild_project/src/hooks/useScConfirmDialog.ts:1)                                  | 提供生成、覆盖、放弃草稿等确认交互                                                  |
 
 动态路由只能证明代码具备对应加载逻辑；未运行接口核验，不能保证某一账号或环境当前拥有全部九个菜单。
 
@@ -529,18 +517,18 @@ flowchart TD
 → aiTaskStore.start → 异步生成
 ```
 
-### 8.3 批量任务与刷新恢复
+### 8.3 批量任务与状态快照
 
 ```text
 页面/hook提交范围+模式+版本
 → store.start → API 启动任务
-→ store.meta/progress 更新 → 全局浮卡显示
-→ 2秒串行轮询进度
-→ 终态 → finishSeq++
-→ 当前项目的功能性列表/共享容器响应刷新
+→ store.meta/progress 保存响应快照
+→ running：提示已提交，用户到列表刷新核对结果
+→ 提交/停止已返回终态：finishSeq++，当前项目页面刷新
 
-切菜单：store及布局浮卡仍存在，轮询继续
-刷新浏览器：从session meta或当前项目向服务端探测后恢复
+切菜单：本会话快照保留，不查询进度
+刷新浏览器：不恢复任务快照
+关闭项目流程：无在途提交/停止请求时允许退出，不查询或自动停止任务
 ```
 
 ### 8.4 单项同步生成
@@ -554,7 +542,7 @@ CaseDetailPanel 点击生成/重新生成
 → TestCaseSplitView 重查树
 ```
 
-此链没有交给全局批量任务 store，不会通过全局轮询驱动本次单项完成。
+此链没有交给全局批量任务 store，由同步请求返回本次单项结果。
 
 ### 8.5 九特性文档下载
 
@@ -577,25 +565,25 @@ CaseDetailPanel 点击生成/重新生成
 6. 异步上下文版本用于忽略旧响应/阻止过期提交，不等同于主动取消已经发出的 HTTP 请求。
 7. 组件卸载与关闭运行中浮卡通常不会停止任务，停止要显式调用 stop 接口。
 8. 单项生成按钮明确检查 regenerate 权限，范围按钮带 generate/download 权限；FunctionPointPanel 内没有逐按钮独立 hasPermission 判断。前端按钮可见性与服务端授权是不同层次，本文未核验后端授权实现。
-9. 全特性“已提取完成”的资格由进度响应同步，与是否看过各页面无关。
+9. 全特性“已提取完成”的资格由后端生成接口校验，前端不再查询该资格。
 10. 一些旧注释还写“六个特性”，应以名称映射、feature 8/9 分支及实际调用为准。
 
 ## 10. 推荐阅读顺序与修改落点
 
 第一次理解整个模块：`types → API → systemDetails/特性入口 → TestCaseSplitView → LeftTreePanel → CaseDetailPanel → FunctionPointPanel → useTestCaseGeneration → ai-task-store → 指引及两个 all hooks`。
 
-| 想理解或修改的行为 | 优先文件 |
-| --- | --- |
-| 子系统列表、计数、进入子系统 | 功能性 index.vue |
-| 新增特性名或检查菜单传参 | 特性 config/index.vue，动态菜单路由 |
-| 范围参数、批量按钮、文档集/性能效率分支 | TestCaseSplitView.vue |
-| 树过滤、默认选中、刷新保留选中 | LeftTreePanel.vue |
-| 详细版用例布局、字段回退、单项生成 | CaseDetailPanel.vue |
-| 功能点草稿、剔除原因、保存冲突、生成前保存 | FunctionPointPanel.vue |
-| 版本选项、选择事件 | TestCaseVersionDialog.vue |
-| 普通范围生成确认、覆盖/增量、过期操作保护 | useTestCaseGeneration.ts |
-| 总流程提取资格与项目级提交 | useAllTestCasesWorkflow.ts |
-| 九特性导出、下载错误展示 | useAllTestCasesDownload.ts |
-| 轮询、恢复、停止、单任务状态 | ai-task-store.ts |
-| 全局任务显示、失败记录入口 | AiTaskFloatCard/index.vue 及失败弹窗 |
-| 请求字段、响应结构、超时 | testCases-api.ts + testCases.d.ts |
+| 想理解或修改的行为                         | 优先文件                             |
+| ------------------------------------------ | ------------------------------------ |
+| 子系统列表、计数、进入子系统               | 功能性 index.vue                     |
+| 新增特性名或检查菜单传参                   | 特性 config/index.vue，动态菜单路由  |
+| 范围参数、批量按钮、文档集/性能效率分支    | TestCaseSplitView.vue                |
+| 树过滤、默认选中、刷新保留选中             | LeftTreePanel.vue                    |
+| 详细版用例布局、字段回退、单项生成         | CaseDetailPanel.vue                  |
+| 功能点草稿、剔除原因、保存冲突、生成前保存 | FunctionPointPanel.vue               |
+| 版本选项、选择事件                         | TestCaseVersionDialog.vue            |
+| 普通范围生成确认、覆盖/增量、过期操作保护  | useTestCaseGeneration.ts             |
+| 总流程提取资格与项目级提交                 | useAllTestCasesWorkflow.ts           |
+| 九特性导出、下载错误展示                   | useAllTestCasesDownload.ts           |
+| 提交快照、手动停止、本地请求锁与退出清理   | ai-task-store.ts                     |
+| 全局任务显示、失败记录入口                 | AiTaskFloatCard/index.vue 及失败弹窗 |
+| 请求字段、响应结构、超时                   | testCases-api.ts + testCases.d.ts    |

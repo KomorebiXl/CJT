@@ -114,9 +114,7 @@ const handleAvatarError = (e: Event) => {
         class="icon-btn"
         text
         :disabled="aiTaskStore.exitPending"
-        :title="
-          aiTaskStore.exitPending ? '正在停止任务并退出…' : '关闭项目流程'
-        "
+        :title="aiTaskStore.exitPending ? '正在退出…' : '关闭项目流程'"
         :on-click="handleCloseProjectProcess"
       >
         <el-icon :size="18">

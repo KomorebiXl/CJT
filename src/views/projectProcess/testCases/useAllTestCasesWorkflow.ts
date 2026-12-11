@@ -1,4 +1,3 @@
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAiTaskStore } from '@/store/modules/ai-task-store'
@@ -10,14 +9,13 @@ import { PROCESS_PROJECT_ID_KEY } from '@/constant/globalVariables'
 import { isHandledError } from '@/utils/request/handler/errorHandler'
 import type { CaseType } from './useTestCaseGeneration'
 
-/** 项目级任务由后端统一执行，沿用全局轮询、停止与刷新恢复。 */
+/** 项目级任务由后端统一执行；提取资格与任务互斥由提交接口校验。 */
 export const useAllTestCasesWorkflow = () => {
   const store = useAiTaskStore()
   const route = useRoute()
   const { hasPermission } = usePermission()
   const { scConfirm } = useScConfirm()
   const pending = ref<'extract' | 'generate' | null>(null)
-  const restoring = ref(true)
   const currentProjectId = () =>
     sessionStorage.get<string>(PROCESS_PROJECT_ID_KEY)
   const subjectId = computed(() => {
@@ -38,21 +36,13 @@ export const useAllTestCasesWorkflow = () => {
     disposed = true
   })
 
-  const extractionComplete = computed(
-    () =>
-      !!subjectId.value && store.allFeaturesExtracted[subjectId.value] === true
-  )
   const disabled = computed(
     () =>
-      restoring.value ||
       !!pending.value ||
       store.isBusy ||
       !!store.progress?.cleanupPending ||
       !subjectId.value ||
       !hasPermission('acceptance:result:aiTestCase:generate')
-  )
-  const generationDisabled = computed(
-    () => disabled.value || !extractionComplete.value
   )
   const buttonText = (kind: 'extract' | 'generate') =>
     computed(() => {
@@ -60,23 +50,18 @@ export const useAllTestCasesWorkflow = () => {
       if (pending.value === kind) return '准备' + noun + '中…'
       const progress = store.progress
       if (
-        store.isRunning &&
+        store.statusUnconfirmed &&
         progress?.subjectId === subjectId.value &&
         progress.scope === 'allFeatures' &&
         progress.taskType === kind
       ) {
-        return `${kind === 'extract' ? '提取' : '生成'}中 ${progress.processed ?? 0}/${progress.total ?? 0}`
+        return `再次${noun}（上次状态未确认）`
       }
       return noun
     })
 
   const submit = async (kind: 'extract' | 'generate', caseType?: CaseType) => {
-    if (
-      disposed ||
-      disabled.value ||
-      (kind === 'generate' && generationDisabled.value)
-    )
-      return
+    if (disposed || disabled.value) return
     if (kind === 'generate' && caseType !== 'detail' && caseType !== 'simple')
       return
     pending.value = kind
@@ -109,8 +94,7 @@ export const useAllTestCasesWorkflow = () => {
         !current() ||
         store.isBusy ||
         store.progress?.cleanupPending ||
-        !hasPermission('acceptance:result:aiTestCase:generate') ||
-        (kind === 'generate' && !extractionComplete.value)
+        !hasPermission('acceptance:result:aiTestCase:generate')
       )
         return
       await store.start(
@@ -149,22 +133,9 @@ export const useAllTestCasesWorkflow = () => {
     }
   }
 
-  const restore = async () => {
-    restoring.value = true
-    const id = currentProjectId()
-    try {
-      if (id) await store.resume(id)
-    } finally {
-      restoring.value = false
-    }
-  }
-  onMounted(restore)
-  watch(() => route.query.projectId, restore)
-
   return {
-    extractionComplete,
     extractionDisabled: disabled,
-    generationDisabled,
+    generationDisabled: disabled,
     extractionText: buttonText('extract'),
     generationText: buttonText('generate'),
     extract: () => submit('extract'),
